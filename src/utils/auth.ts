@@ -11,7 +11,7 @@ import { auth } from '../lib/firebase';
 // ─────────────────────────────────────────────────────────────────────
 
 export const APP_ADMIN_USER = (import.meta.env.VITE_APP_ADMIN_USER || 'admin').toLowerCase().trim();
-export const APP_PASSWORD = import.meta.env.VITE_APP_PASSWORD || '951852';
+export const APP_PASSWORD = import.meta.env.VITE_APP_PASSWORD || '951654';
 export const FIREBASE_ADMIN_EMAIL = (import.meta.env.VITE_FIREBASE_ADMIN_EMAIL || '').trim();
 export const AUTH_STORAGE_KEY = 'etkinlik_giris';
 export const SESSION_STORAGE_KEY = 'etkinlik_oturum';
