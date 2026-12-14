@@ -1850,7 +1850,7 @@ export const pedigreeRender: Renderer = (k) => {
 };
 
 export const pedigreeSpec: SimSpec = {
-    controls: (r, o) => {
+    controls: (r, _o) => {
         const fs = Math.max(9, Math.min(20, Math.min(r.w, r.h) / 13));
         const icon = isIconSize(r);
         const treeW = r.w * (icon ? 0.9 : 0.58);

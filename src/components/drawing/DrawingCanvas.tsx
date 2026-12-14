@@ -8,9 +8,6 @@ import {
     AlignLeft,
     AlignCenter,
     AlignRight,
-    Check,
-    Plus,
-    Minus,
     PaintBucket,
     ChevronsDown,
     ChevronsUp,
@@ -23,7 +20,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { DRAWING_COLORS, HANDLE_CURSORS } from '../../constants/drawing';
-import { InkInput, actualSamples, predictedSamples } from './InkEngine/input';
+import { smoothingFactor, InkInput, actualSamples, predictedSamples } from './InkEngine/input';
 import { detectInputProfile, INK_PROFILES, type InkInputProfile } from './InkEngine/deviceProfile';
 import { DelegatedInk } from './InkEngine/delegatedInk';
 import { InkFrameQueue } from './InkEngine/frameQueue';
@@ -33,7 +30,8 @@ import { extendActiveBounds } from './InkEngine/activeBounds';
 import { nativeInkBridge } from './InkEngine/nativeBridge';
 import { simplifyStroke } from './InkEngine/simplification';
 import { sampleAge, type InkDiagnostic } from './InkEngine/deviceSession';
-import { InkDebugLab, emptyInkMetrics } from './InkEngine/InkDebugLab';
+import { InkDebugLab } from './InkEngine/InkDebugLab';
+import { emptyInkMetrics } from './InkEngine/inkMetrics';
 import { snapAngle } from './shapeRecognizer';
 import { isScribble } from './goodnotes/GestureRecognizer';
 import { DrawHoldController } from './engine/DrawHold';
@@ -154,7 +152,6 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             bgColor,
             paper,
             onPageChange,
-            onRequestText,
             initialPages,
             onDirty,
             onLocalOp,
@@ -217,33 +214,6 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             clearOverlay();
             // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [config.ruler]);
-
-        // Araç değişince üst katmandaki geçici göstergeler silinir: lazer izi,
-        // silgi dairesi ve yarım kalmış çokgen ekranda asılı kalıyordu.
-        React.useEffect(() => {
-            if (config.tool !== 'polygon' && polyPointsRef.current.length > 0) {
-                polyPointsRef.current = [];
-                setPolyCount(0);
-            }
-            clearOverlay();
-        }, [config.tool]);
-
-        // Çizim kapatıldığında da (ör. sunum kipi) iz bırakmasın.
-        React.useEffect(() => {
-            if (!enabled) clearOverlay();
-        }, [enabled]);
-
-        React.useEffect(() => {
-            const handleKeyDown = (e: KeyboardEvent) => {
-                if (e.key === 'Escape' && polyPointsRef.current.length > 0) {
-                    polyPointsRef.current = [];
-                    setPolyCount(0);
-                    clearOverlay();
-                }
-            };
-            window.addEventListener('keydown', handleKeyDown);
-            return () => window.removeEventListener('keydown', handleKeyDown);
-        }, []);
 
         const viewportEnabled = panMode === 'viewport';
         const viewRef = React.useRef<Viewport>({ ...IDENTITY_VIEW });
@@ -407,11 +377,11 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
         const isStackedActive = () => Boolean(verticalScrollRef.current && pageRectRef.current);
 
         /** Aktif sayfanın dünya Y başlangıç konumu (tek sayfada 0, alt alta görünümde index * stride). */
-        const activePageOffsetY = () => {
+        const activePageOffsetY = React.useCallback(() => {
             const page = pageRectRef.current;
             if (!verticalScrollRef.current || !page) return 0;
             return verticalPageOffsetY(currentPageRef.current, page);
-        };
+        }, []);
 
         /**
          * Verilen küresel dünya noktasının hangi sayfa kutusunun içinde olduğunu bulur.
@@ -449,18 +419,18 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             );
         };
 
-        const getCanvasSize = () => {
+        const getCanvasSize = React.useCallback(() => {
             const c = canvasRef.current;
             if (!c) return { w: 0, h: 0 };
             const dpr = window.devicePixelRatio || 1;
             return { w: c.width / dpr, h: c.height / dpr };
-        };
+        }, []);
 
         // ── Görünüm dönüşümleri ──────────────────────────────────────
-        const applyIdentity = (c: CanvasRenderingContext2D) => {
+        const applyIdentity = React.useCallback((c: CanvasRenderingContext2D) => {
             const dpr = window.devicePixelRatio || 1;
             c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        };
+        }, []);
 
         const applyView = (c: CanvasRenderingContext2D, pageIndex = currentPageRef.current) => {
             const dpr = window.devicePixelRatio || 1;
@@ -531,13 +501,13 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             return { x: (clientX - rect.left) * cssX, y: (clientY - rect.top) * cssY };
         };
 
-        const toScreenPoint = (p: Point, v: Viewport): Point => {
+        const toScreenPoint = React.useCallback((p: Point, v: Viewport): Point => {
             const offsetY = activePageOffsetY();
             return {
                 x: p.x * v.scale + v.tx,
                 y: (p.y + offsetY) * v.scale + v.ty,
             };
-        };
+        }, [activePageOffsetY]);
 
         /** Şu anda görünen dünya dikdörtgeni (aktif sayfanın yerel koordinatında). */
         const visibleWorldRect = React.useCallback(() => {
@@ -553,18 +523,17 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 w: w / v.scale,
                 h: h / v.scale,
             };
-            // eslint-disable-next-line react-hooks/exhaustive-deps
-        }, []);
+        }, [activePageOffsetY]);
 
-        const deselect = () => {
+        const deselect = React.useCallback(() => {
             setEquationDraft(null);
             selectedIdxsRef.current = [];
             selBBRef.current = null;
             setSelectedIdxs([]);
             setSelBB(null);
-        };
+        }, []);
 
-        const setSelection = (idxs: number[]) => {
+        const setSelection = React.useCallback((idxs: number[]) => {
             selectedIdxsRef.current = idxs;
             const bb = unionBB(
                 idxs.map((i) => strokesRef.current[i]).filter(Boolean).map(getBB)
@@ -572,7 +541,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             selBBRef.current = bb;
             setSelectedIdxs(idxs);
             setSelBB(bb);
-        };
+        }, []);
 
         /** Seçim değiştikten sonra sınırlayıcı kutuyu tazeler. */
         const refreshSelectionBB = () => {
@@ -710,7 +679,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 drawStroke(bCtx, s, simTimeRef.current, isDark);
             });
             if (page) bCtx.restore();
-        }, [isDark]);
+        }, [applyIdentity, getCanvasSize, isDark]);
 
         /**
          * Ana katmanı tampondan tazeler. `live` verilirse (sürükleme sırasında
@@ -828,7 +797,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 }
                 mainCtx.restore();
             }
-        }, [cancelInkFrame]);
+        }, [applyIdentity, cancelInkFrame, getCanvasSize, isDark, toScreenPoint]);
 
         const [reducedElementMotion, setReducedElementMotion] = React.useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         React.useEffect(() => {
@@ -1118,7 +1087,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 }
                 notifyPageChange();
             },
-            [applyViewChange, notifyPageChange, redraw, resetHistory]
+            [applyViewChange, deselect, notifyPageChange, redraw, resetHistory]
         );
 
 
@@ -1169,7 +1138,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 else if (selectedIdxsRef.current.length) deselect();
                 redraw();
             },
-            [redraw]
+            [deselect, redraw, setSelection]
         );
 
         /** Hareket bitince bekleyen uzak işlemleri uygular. */
@@ -1190,7 +1159,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             emitPage();
             notifyHistory();
             redraw();
-        }, [commitStrokes, emitPage, notifyHistory, redraw]);
+        }, [commitStrokes, deselect, emitPage, notifyHistory, redraw]);
 
         const doRedo = React.useCallback(() => {
             commitTextRef.current();
@@ -1202,7 +1171,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             emitPage();
             notifyHistory();
             redraw();
-        }, [commitStrokes, emitPage, notifyHistory, redraw]);
+        }, [commitStrokes, deselect, emitPage, notifyHistory, redraw]);
 
         const beginTextEditing = (draft: TextDraft) => {
             inlineTextRef.current = draft;
@@ -1699,16 +1668,20 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             [
                 applyOps,
                 applyViewChange,
+                commitStrokes,
+                deselect,
                 doRedo,
                 doUndo,
-                commitStrokes,
                 emit,
                 emitPage,
-                notifyHistory,
+                getCanvasSize,
+                insertImageAt,
+                isDark,
                 notifyPageChange,
                 pushHistory,
                 redraw,
                 resetHistory,
+                setSelection,
                 switchPage,
                 visibleWorldRect,
                 zoomAt,
@@ -1823,7 +1796,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
             });
             onViewChangeRef.current?.(viewRef.current, { w, h });
             redraw();
-        }, [redraw, lowLatencyEnabled]);
+        }, [lowLatencyEnabled, redraw, applyIdentity]);
 
         React.useEffect(() => {
             resizeRef.current = resize;
@@ -2069,38 +2042,6 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
          * köşeler kesilir.
          */
         const coalescedSamples = (e: React.PointerEvent): PointerEvent[] => actualSamples(e.nativeEvent);
-
-        /** Değişen bölgeye yalnızca son N nokta çiziliyorsa o kadarını çiz. */
-        const TAIL_POINTS = 16;
-
-        /**
-         * Uzun çizgilerde her işaretçi olayında bütün noktaları taramak
-         * gereksiz: değişen bölgeye yalnızca çizginin ucu giriyorsa sadece
-         * son birkaç nokta çizilir. Çizginin daha eski bir bölümü (kendi
-         * üstüne kıvrılan bir karalama gibi) bölgeye giriyorsa tamamı çizilir.
-         */
-        const paintableTail = (stroke: Stroke, region: BoundingBox, half: number): Stroke => {
-            const pts = stroke.points;
-            if (pts.length <= TAIL_POINTS) return stroke;
-            const cut = pts.length - TAIL_POINTS;
-            const x1 = region.x1 - half;
-            const y1 = region.y1 - half;
-            const x2 = region.x2 + half;
-            const y2 = region.y2 + half;
-            for (let i = 0; i < cut; i++) {
-                const a = pts[i];
-                const b = pts[i + 1];
-                if (
-                    Math.max(a.x, b.x) >= x1 &&
-                    Math.min(a.x, b.x) <= x2 &&
-                    Math.max(a.y, b.y) >= y1 &&
-                    Math.min(a.y, b.y) <= y2
-                ) {
-                    return stroke;
-                }
-            }
-            return { ...stroke, points: pts.slice(cut) };
-        };
 
         /**
          * Çizimin YALNIZCA değişen bölgesini tazeler.
@@ -2552,7 +2493,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
         };
 
         /** Çok parmak dokunuşunu izlemeye başlar/genişletir. */
-        const trackTapStart = (e: React.PointerEvent) => {
+        const trackTapStart = () => {
             const count = touchPointersRef.current.size;
             if (count < 2) {
                 tapRef.current = null;
@@ -2583,14 +2524,41 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
          * Cetvel bu katmanda durduğu için her temizlikten sonra geri konur;
          * aksi halde silgi imleci ya da araç değişimi cetveli siliyor olurdu.
          */
-        const clearOverlay = () => {
+        const clearOverlay = React.useCallback(() => {
             const oCtx = overlayCtxRef.current;
             if (!oCtx) return;
             const { w, h } = getCanvasSize();
             applyIdentity(oCtx);
             oCtx.clearRect(0, 0, w, h);
             if (rulerRef.current) drawRuler(oCtx, rulerRef.current, viewRef.current);
-        };
+        }, [applyIdentity, getCanvasSize]);
+
+        // Araç değişince üst katmandaki geçici göstergeler silinir: lazer izi,
+        // silgi dairesi ve yarım kalmış çokgen ekranda asılı kalıyordu.
+        React.useEffect(() => {
+            if (config.tool !== 'polygon' && polyPointsRef.current.length > 0) {
+                polyPointsRef.current = [];
+                setPolyCount(0);
+            }
+            clearOverlay();
+        }, [config.tool, clearOverlay]);
+
+        // Çizim kapatıldığında da (ör. sunum kipi) iz bırakmasın.
+        React.useEffect(() => {
+            if (!enabled) clearOverlay();
+        }, [enabled, clearOverlay]);
+
+        React.useEffect(() => {
+            const handleKeyDown = (e: KeyboardEvent) => {
+                if (e.key === 'Escape' && polyPointsRef.current.length > 0) {
+                    polyPointsRef.current = [];
+                    setPolyCount(0);
+                    clearOverlay();
+                }
+            };
+            window.addEventListener('keydown', handleKeyDown);
+            return () => window.removeEventListener('keydown', handleKeyDown);
+        }, [clearOverlay]);
 
         /** Lazer aracı için sönen neon kuyruk ve parlak işaretçi ucu çizer */
         const renderLaser = () => {
@@ -2739,7 +2707,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 if (isDrawingRef.current && inkPointerRef.current !== null && inputProfileRef.current === 'board' &&
                     (!viewportEnabled || inkStrokeEstablished())) return;
                 touchPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-                trackTapStart(e);
+                trackTapStart();
                 try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* optional capture */ }
                 if (viewportEnabled && touchPointersRef.current.size >= 2) {
                     cancelCurrentStroke();
@@ -2826,7 +2794,9 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
 
             // El aracı: defterde çalışma alanını kaydırır, etkinlik ekranlarında
             // tıklamaları alttaki sayfaya geçirir (tuval zaten pointer-events:none).
-            if (config.tool === 'pan') {
+            const fingerPan = config.fingerPan && e.pointerType === 'touch' && viewportEnabled &&
+                (config.tool === 'pencil' || config.tool === 'highlighter' || config.tool === 'eraser');
+            if (config.tool === 'pan' || fingerPan) {
                 if (!viewportEnabled) return;
                 panRef.current = {
                     x: e.clientX,
@@ -3202,7 +3172,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                   : { x, y };
             const inputProfile = detectInputProfile(e.nativeEvent, config.boardMode ?? 'auto');
             inputProfileRef.current = inputProfile;
-            inkInputRef.current = new InkInput(config.streamlineLevel === 'natural' ? 0.5 : config.streamlineLevel === 'calligraphy' ? 1.35 : 1,
+            inkInputRef.current = new InkInput(smoothingFactor(config.streamlineLevel),
                 legacyInputFilter ?? (inkDebugEnabled && legacyInkRef.current), inputProfile, viewRef.current.scale);
             inkPointerRef.current = e.pointerId;
             inkStartRef.current = { time: performance.now(), x: e.clientX, y: e.clientY };
@@ -4854,7 +4824,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
 
                             {/* Şekil veya çokgen seçiliyse iç dolgusu açma/kapama */}
                             {selectedStrokes.some(
-                                (st) => SHAPE_TOOLS.includes(st.tool as any) || st.tool === 'polygon'
+                                (st) => SHAPE_TOOLS.includes(st.tool) || st.tool === 'polygon'
                             ) && (
                                 <button
                                     type="button"
@@ -4865,7 +4835,7 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                                         selectedStrokes
                                             .filter(
                                                 (st) =>
-                                                    SHAPE_TOOLS.includes(st.tool as any) ||
+                                                    SHAPE_TOOLS.includes(st.tool) ||
                                                     st.tool === 'polygon'
                                             )
                                             .every((st) => st.fillEnabled)
@@ -4878,13 +4848,13 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                                             const anyUnfilled = strokesRef.current.some(
                                                 (st, i) =>
                                                     set.has(i) &&
-                                                    (SHAPE_TOOLS.includes(st.tool as any) ||
+                                                    (SHAPE_TOOLS.includes(st.tool) ||
                                                         st.tool === 'polygon') &&
                                                     !st.fillEnabled
                                             );
                                             strokesRef.current = strokesRef.current.map((st, i) =>
                                                 set.has(i) &&
-                                                (SHAPE_TOOLS.includes(st.tool as any) ||
+                                                (SHAPE_TOOLS.includes(st.tool) ||
                                                     st.tool === 'polygon')
                                                     ? { ...st, fillEnabled: anyUnfilled }
                                                     : st

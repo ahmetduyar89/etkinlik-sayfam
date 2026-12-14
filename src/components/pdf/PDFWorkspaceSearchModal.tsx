@@ -1,14 +1,15 @@
+import type { PdfDocument } from '../../types/pdf';
 // src/components/pdf/PDFWorkspaceSearchModal.tsx
 // PDF Doküman İçi Arama ve Sonuç Gezinme Paneli.
 
 import React from 'react';
-import { Search, X, Loader2, FileText, ArrowRight, CornerDownLeft } from 'lucide-react';
+import { Search, X, Loader2, FileText, ArrowRight } from 'lucide-react';
 import { PDFSearchEngine, type PDFSearchMatch } from './PDFSearchEngine';
 
 interface PDFWorkspaceSearchModalProps {
     open: boolean;
     onClose: () => void;
-    pdfDoc: any;
+    pdfDoc: PdfDocument | null;
     onJumpToPage: (pageNumber: number) => void;
     currentPage: number;
 }

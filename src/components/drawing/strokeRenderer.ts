@@ -6,7 +6,7 @@ import { animatedElement, elementFrame } from './elements/animation';
 // Bileşenden ayrı tutulur; hem tuval hem de sayfa küçük resimleri aynı
 // çizim mantığını kullanır.
 
-import { drawVariableStroke, renderFreehandStroke, getPenProfile } from './penEngine';
+import { renderFreehandStroke, getPenProfile } from './penEngine';
 import { drawLibraryObject } from './libraryObjects';
 import { getImage } from './imageStore';
 import type { BoundingBox, Point, Stroke } from '../../types';

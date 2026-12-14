@@ -40,10 +40,6 @@ export function MiniCalculatorTool({ onClose }: MiniCalculatorToolProps) {
         setWaitingForOperand(false);
     };
 
-    const clearDisplay = () => {
-        setDisplay('0');
-    };
-
     const toggleSign = () => {
         const val = parseFloat(display);
         if (!isNaN(val)) {

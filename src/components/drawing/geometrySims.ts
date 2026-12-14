@@ -1153,7 +1153,6 @@ function detectQuadrilateral(A: [number, number], B: [number, number], C: [numbe
     const signs = [cp1, cp2, cp3, cp4].map((s) => (s > 0.001 ? 1 : s < -0.001 ? -1 : 0));
     const posCount = signs.filter((s) => s === 1).length;
     const negCount = signs.filter((s) => s === -1).length;
-    const isConvex = posCount === 4 || negCount === 4;
     const isConcave = (posCount === 3 && negCount === 1) || (posCount === 1 && negCount === 3);
 
     // Alan (Shoelace formülü)

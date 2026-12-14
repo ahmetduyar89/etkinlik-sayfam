@@ -16,7 +16,6 @@ import {
     Bookmark,
     PenTool,
     RotateCw,
-    Star,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { drawStroke } from '../drawing/strokeRenderer';
@@ -228,7 +227,7 @@ export function PageThumbnails({
         } catch {
             /* yut */
         }
-        if (over === from || over === from + 1) return;
+        if (e.type === 'pointercancel' || over === from || over === from + 1) return;
         const target = over > from ? over - 1 : over;
         onMove(from, target);
     };
@@ -256,42 +255,45 @@ export function PageThumbnails({
                     exit={{ width: 0, opacity: 0 }}
                     transition={{ duration: 0.18 }}
                     aria-label="Sayfalar"
-                    className="relative flex-shrink-0 h-full bg-[#181926] text-white border-r border-white/10 overflow-hidden select-none"
+                    className="relative flex-shrink-0 h-full bg-slate-50 text-slate-800 border-r border-slate-200 overflow-hidden select-none"
                 >
                     <div className="w-[176px] h-full flex flex-col">
                         {/* Başlık ve Filtre */}
-                        <div className="p-2 border-b border-white/10 space-y-1.5">
+                        <div className="p-2 border-b border-slate-200 space-y-1.5">
                             <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                                     Sayfalar ({pages.length})
                                 </span>
                                 <button
                                     onClick={onClose}
                                     aria-label="Sayfa panelini kapat"
-                                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                                    className="p-2 rounded-lg text-slate-600 hover:bg-slate-200 transition-colors"
                                 >
                                     <X className="w-3.5 h-3.5" />
                                 </button>
                             </div>
 
                             {/* Tümü vs Yer İmleri Sekmesi */}
-                            <div className="flex items-center p-0.5 rounded-lg bg-white/5 border border-white/5 text-[10px]">
+                            <div className="flex items-center p-0.5 rounded-lg bg-slate-200/70 border border-slate-200 text-[11px]">
                                 <button
                                     type="button"
+                                    aria-pressed={!filterOnlyBookmarks}
                                     onClick={() => setFilterOnlyBookmarks(false)}
                                     className={cn(
-                                        'flex-1 py-1 rounded font-semibold transition-all text-center',
-                                        !filterOnlyBookmarks ? 'bg-primary text-white shadow' : 'text-slate-400 hover:text-white'
+                                        'flex-1 py-2 rounded-md font-semibold transition-all text-center',
+                                        !filterOnlyBookmarks ? 'bg-primary text-white shadow' : 'text-slate-600 hover:text-indigo-700'
                                     )}
                                 >
                                     Tümü
                                 </button>
                                 <button
                                     type="button"
+                                    aria-label={`Yer imleri (${bookmarks.length})`}
+                                    aria-pressed={filterOnlyBookmarks}
                                     onClick={() => setFilterOnlyBookmarks(true)}
                                     className={cn(
-                                        'flex-1 py-1 rounded font-semibold transition-all flex items-center justify-center gap-1',
-                                        filterOnlyBookmarks ? 'bg-primary text-white shadow' : 'text-slate-400 hover:text-white'
+                                        'flex-1 py-2 rounded-md font-semibold transition-all flex items-center justify-center gap-1',
+                                        filterOnlyBookmarks ? 'bg-primary text-white shadow' : 'text-slate-600 hover:text-indigo-700'
                                     )}
                                 >
                                     <Bookmark className="w-3 h-3 text-amber-400 fill-amber-400" />
@@ -302,6 +304,7 @@ export function PageThumbnails({
 
                         {/* Sayfa Kartları Listesi */}
                         <div className="flex-1 overflow-y-auto p-2 space-y-2.5">
+                            {filterOnlyBookmarks && !bookmarks.length && <p className="p-2 text-xs leading-relaxed text-slate-600">Henüz yer imi yok. Tümü sekmesinden bir sayfayı işaretleyebilirsin.</p>}
                             {pages.map((strokes, i) => {
                                 const pageNumber = i + 1;
                                 const mappedPdfPage = pdfId
@@ -325,9 +328,11 @@ export function PageThumbnails({
                                             }}
                                             className={cn(
                                                 'group relative transition-opacity',
+                                                i === current && 'nb-thumb-current',
                                                 drag?.from === i ? 'opacity-40' : ''
                                             )}
                                         >
+                                            <div className="relative">
                                             <button
                                                 ref={i === current ? activeRef : undefined}
                                                 onClick={() => onSelect(i)}
@@ -337,7 +342,7 @@ export function PageThumbnails({
                                                     'block w-full rounded-lg overflow-hidden border-2 transition-all',
                                                     i === current
                                                         ? 'border-sky-500 shadow-md ring-1 ring-sky-500/50'
-                                                        : 'border-white/10 hover:border-sky-500/50'
+                                                        : 'border-slate-200 hover:border-sky-500/50'
                                                 )}
                                             >
                                                 <div
@@ -393,10 +398,10 @@ export function PageThumbnails({
                                                     }}
                                                     title={isBookmarked ? 'Yer imini kaldır' : 'Sayfayı yer imlerine ekle'}
                                                     className={cn(
-                                                        'absolute bottom-1 right-8 w-6 h-6 rounded flex items-center justify-center transition-all',
+                                                        'nb-thumb-mark absolute bottom-1 right-8 w-6 h-6 rounded flex items-center justify-center transition-all',
                                                         isBookmarked
                                                             ? 'bg-amber-500/90 text-white opacity-100 shadow'
-                                                            : 'bg-black/50 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-amber-400'
+                                                            : 'bg-black/50 text-white opacity-0 focus:opacity-100 group-hover:opacity-100 hover:text-amber-400'
                                                     )}
                                                 >
                                                     <Bookmark className={cn('w-3.5 h-3.5', isBookmarked && 'fill-white')} />
@@ -419,10 +424,12 @@ export function PageThumbnails({
                                                 <GripVertical className="w-3.5 h-3.5" />
                                             </div>
 
+                                            </div>
+
                                             {/* Üst Eylemler: Döndür, Taşı, Çoğalt, Sil */}
-                                            <div className="absolute top-1 right-1 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                            <div className="nb-thumb-tools absolute top-1 right-1 flex flex-col gap-0.5 opacity-0 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 transition-opacity">
                                                 <div className="flex gap-0.5">
-                                                    {onRotatePage && (
+                                                    {hasPdfPage && onRotatePage && (
                                                         <button
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
@@ -494,8 +501,8 @@ export function PageThumbnails({
                             {dropLine(pages.length)}
 
                             <button
-                                onClick={onAdd}
-                                className="w-full py-2.5 rounded-lg border-2 border-dashed border-white/20 text-slate-300 hover:border-sky-400 hover:text-sky-300 transition-colors flex items-center justify-center gap-1.5 text-xs font-semibold"
+                                onClick={() => {setFilterOnlyBookmarks(false);onAdd();}}
+                                className="w-full py-2.5 rounded-lg border-2 border-dashed border-slate-300 text-slate-600 hover:border-indigo-400 hover:text-indigo-600 transition-colors flex items-center justify-center gap-1.5 text-xs font-semibold"
                             >
                                 <Plus className="w-4 h-4" /> Sayfa Ekle
                             </button>

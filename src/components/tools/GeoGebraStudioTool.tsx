@@ -11,23 +11,20 @@ import {
     Minimize2,
     Camera,
     Download,
-    ExternalLink,
     RotateCcw,
     Sparkles,
     Pin,
     Eye,
-    Sliders,
     Layers,
     Compass,
     TrendingUp,
     Box,
     Calculator,
-    Share2,
     Check,
     Crosshair,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 
 export interface GeoGebraStudioToolProps {
     onClose: () => void;
@@ -160,10 +157,21 @@ const MAARIF_TEMPLATES: TemplateOption[] = [
     },
 ];
 
+interface GeoGebraApi {
+    getPNGBase64?(scale: number, transparent: boolean, dpi?: number, callback?: (data: string) => void): string | void;
+    exportSVG?(callback: (svg: string) => void): string | void;
+    setSize?(width: number, height: number): void;
+    evalCommand?(command: string): boolean;
+    reset(): void;
+}
+
+interface GeoGebraApplet { inject(containerId: string): void }
+
 declare global {
     interface Window {
-        GGBApplet?: any;
-        [key: string]: any;
+        GGBApplet?: new (params: Record<string, unknown>, version: string) => GeoGebraApplet;
+        ggbApplet?: GeoGebraApi;
+        [key: `${string}_applet`]: GeoGebraApi | undefined;
     }
 }
 
@@ -209,7 +217,7 @@ function svgToPngDataUrl(svgString: string, defaultW = 880, defaultH = 540): Pro
  * GeoGebra çizimini kristal netliğinde PNG formatında yakalar.
  * GeoGebra HTML5 getPNGBase64, exportSVG ve DOM çoklu canvas katmanı birleştirmesini destekler.
  */
-async function captureGeoGebraImage(api: any, containerId: string): Promise<string | null> {
+async function captureGeoGebraImage(api: GeoGebraApi | undefined, containerId: string): Promise<string | null> {
     // 1. Yol: Resmi GeoGebra getPNGBase64 API (Senkron ve Asenkron)
     if (api) {
         // A) Senkron getPNGBase64 (2x scale, beyaz arka plan, undefined dpi)
@@ -238,7 +246,7 @@ async function captureGeoGebraImage(api: any, containerId: string): Promise<stri
                 const asyncB64 = await new Promise<string | null>((resolve) => {
                     let done = false;
                     try {
-                        const immediate = api.getPNGBase64(2, false, undefined, (res: string) => {
+                        const immediate = api.getPNGBase64?.(2, false, undefined, (res: string) => {
                             if (!done && typeof res === 'string' && res.trim().length > 100) {
                                 done = true;
                                 resolve(res.startsWith('data:') ? res : `data:image/png;base64,${res}`);
@@ -271,7 +279,7 @@ async function captureGeoGebraImage(api: any, containerId: string): Promise<stri
                 const svgStr = await new Promise<string | null>((resolve) => {
                     let done = false;
                     try {
-                        const directSvg = api.exportSVG((svg: string) => {
+                        const directSvg = api.exportSVG?.((svg: string) => {
                             if (!done && typeof svg === 'string' && svg.includes('<svg')) {
                                 done = true;
                                 resolve(svg);
@@ -368,16 +376,15 @@ export function GeoGebraStudioTool({
     const [resetPositionKey, setResetPositionKey] = React.useState<number>(0);
 
     // GeoGebra API referansı
-    const ggbApiRef = React.useRef<any>(null);
-    const appletInstanceRef = React.useRef<any>(null);
+    const ggbApiRef = React.useRef<GeoGebraApi>();
+    const loadedMaterial = React.useRef(initialMaterialId);
 
     // Etkin API nesnesini getiren yardımcı
     const getEffectiveApi = React.useCallback(() => {
         return (
             ggbApiRef.current ||
-            (window as any)[appletContainerId + '_api'] ||
-            (window as any)[appletContainerId + '_applet'] ||
-            (window as any).ggbApplet
+            window[`${appletContainerId}_applet`] ||
+            window.ggbApplet
         );
     }, [appletContainerId]);
 
@@ -423,7 +430,7 @@ export function GeoGebraStudioTool({
             if (!el) return;
             el.innerHTML = '';
 
-            const params: Record<string, any> = {
+            const params: Record<string, unknown> = {
                 id: appletContainerId + '_applet',
                 appName: appType,
                 width: viewMode === 'docked' ? 460 : viewMode === 'maximized' ? window.innerWidth - 40 : 880,
@@ -439,10 +446,9 @@ export function GeoGebraStudioTool({
                 errorDialogsActive: false,
                 useBrowserForJS: false,
                 language: 'tr',
-                appletOnLoad: (api: any) => {
-                    const effective = api || (window as any)[appletContainerId + '_applet'] || (window as any).ggbApplet;
+                appletOnLoad: (api?: GeoGebraApi) => {
+                    const effective = api || window[`${appletContainerId}_applet`] || window.ggbApplet;
                     ggbApiRef.current = effective;
-                    (window as any)[appletContainerId + '_api'] = effective;
                 },
             };
 
@@ -452,7 +458,8 @@ export function GeoGebraStudioTool({
 
             try {
                 const applet = new window.GGBApplet(params, '5.0');
-                appletInstanceRef.current = applet;
+                loadedMaterial.current = materialId;
+                ggbApiRef.current = undefined;
                 applet.inject(appletContainerId);
             } catch (err) {
                 console.error('Failed to inject GeoGebra applet:', err);
@@ -464,11 +471,11 @@ export function GeoGebraStudioTool({
     React.useEffect(() => {
         if (scriptLoaded) {
             const timer = setTimeout(() => {
-                initApplet(activeApp, materialInput.trim() || undefined);
+                initApplet(activeApp, loadedMaterial.current?.trim() || undefined);
             }, 100);
             return () => clearTimeout(timer);
         }
-    }, [scriptLoaded, activeApp, initApplet]);
+    }, [scriptLoaded, activeApp, initApplet, resetPositionKey]);
 
     // ── Pencere Boyutu Değiştiğinde Applet Yeniden Boyutlandırma ──────
     React.useEffect(() => {
@@ -524,7 +531,7 @@ export function GeoGebraStudioTool({
             toast.error('Görsel dışa aktarılamadı.');
             setIsExporting(false);
         }
-    }, [appletContainerId, getEffectiveApi, onInsertImage]);
+    }, [appletContainerId, getEffectiveApi, onInsertImage, toast]);
 
     // ── Görsel Olarak İndir (PNG) ────────────────────────────────────
     const handleDownloadPNG = React.useCallback(async () => {
@@ -550,10 +557,11 @@ export function GeoGebraStudioTool({
         } finally {
             setIsExporting(false);
         }
-    }, [activeApp, appletContainerId, getEffectiveApi]);
+    }, [activeApp, appletContainerId, getEffectiveApi, toast]);
 
     // ── Şablon Uygula ────────────────────────────────────────────────
     const handleApplyTemplate = (tmpl: TemplateOption) => {
+        loadedMaterial.current = undefined;
         setActiveApp(tmpl.app);
         setShowTemplates(false);
 
@@ -563,7 +571,7 @@ export function GeoGebraStudioTool({
                 api.reset();
                 tmpl.commands.forEach((cmd) => {
                     try {
-                        api.evalCommand(cmd);
+                        api.evalCommand?.(cmd);
                     } catch (e) {
                         console.warn('Failed command:', cmd, e);
                     }
@@ -814,8 +822,9 @@ export function GeoGebraStudioTool({
                             key={app.id}
                             type="button"
                             onClick={() => {
-                                setActiveApp(app.id);
-                                initApplet(app.id);
+                                loadedMaterial.current = undefined;
+                                if (activeApp === app.id) initApplet(app.id);
+                                else setActiveApp(app.id);
                             }}
                             className={cn(
                                 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap',

@@ -44,7 +44,7 @@ export interface AtomTypeInfo {
     description: string;
 }
 
-export const ATOM_TYPES: Record<string, AtomTypeInfo> = {
+const ATOM_TYPES: Record<string, AtomTypeInfo> = {
     H: {
         symbol: 'H',
         name: 'Hidrojen',
@@ -149,7 +149,7 @@ export interface KnownMolecule {
     category: 'temel' | 'gaz' | 'asit' | 'organik';
 }
 
-export const KNOWN_MOLECULES: KnownMolecule[] = [
+const KNOWN_MOLECULES: KnownMolecule[] = [
     {
         id: 'H2O',
         name: 'Su',
@@ -302,7 +302,7 @@ export interface CollectionLevel {
     bucketInventory: Record<string, number>;
 }
 
-export const COLLECTIONS: CollectionLevel[] = [
+const COLLECTIONS: CollectionLevel[] = [
     {
         id: 1,
         title: 'Koleksiyon 1: Yaşamın Molekülleri',

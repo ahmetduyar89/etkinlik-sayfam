@@ -17,8 +17,8 @@ import {
 } from 'lucide-react';
 import { StudentRosterEditor } from './StudentRosterEditor';
 import { Modal } from '../common/Modal';
-import { useToast } from '../common/ToastProvider';
-import { useConfirm } from '../common/ConfirmDialog';
+import { useToast } from '../common/useToast';
+import { useConfirm } from '../common/useConfirm';
 import {
     useClassrooms,
     getSatrancLocalStorageStatus,
@@ -67,7 +67,7 @@ export function ClassManagerModal({ isOpen, onClose, onSwitchToClass, initialCla
             (err) => console.warn('Defterler yüklenemedi:', err)
         );
         return () => unsub();
-    }, [isOpen]);
+    }, [isOpen, notebooksHandler]);
 
     // Modal içi görünüm: 'list' veya 'form'
     const [view, setView] = useState<'list' | 'form'>('list');
@@ -274,8 +274,8 @@ export function ClassManagerModal({ isOpen, onClose, onSwitchToClass, initialCla
             setRosterPass('');
             setShowRosterBox(false);
             setSatrancStatus(getSatrancLocalStorageStatus());
-        } catch (err: any) {
-            toast.error(err.message || 'Şifre çözülemedi.');
+        } catch (err) {
+            toast.error(err instanceof Error && err.message ? err.message : 'Şifre çözülemedi.');
         } finally {
             setIsDecrypting(false);
         }

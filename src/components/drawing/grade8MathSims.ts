@@ -3,24 +3,17 @@
 
 import type { MathObject } from '../../types';
 import {
-    arrow,
     clamp,
     clampInt,
-    fillShape,
     fitText,
     fmtNum,
     isIconSize,
     label,
     line,
     panel,
-    roundRect,
     simValue,
-    withAlpha,
-    type Ctx,
     type MathCatalogItem,
-    type Rect,
     type Renderer,
-    type SimControl,
     type SimSpec,
 } from './objectDrawing';
 
@@ -305,7 +298,6 @@ export const pythagorasRender: Renderer = (k) => {
 
     if (s.mode === 0) {
         // Üçgen Eşitsizliği Çubuk Modu
-        const barY = cy - fs * 2.0;
         const scale = drawW / 28;
 
         // 3 çubuk yan yana

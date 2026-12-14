@@ -31,6 +31,13 @@ function createLearningHandlers({ db, HttpsError, FieldValue, requireTeacher }) 
     if (!classroom.exists || !student) fail('permission-denied', 'Öğrenci kaydı artık etkin değil.');
     return { classId: token.classId, studentId: token.studentId, studentName: student.name };
   }
+  async function readResource(tx, assignment) {
+    if (!['activity', 'notebook'].includes(assignment.kind)) return null;
+    const collection = assignment.kind === 'activity' ? 'activities' : 'notebooks';
+    const resource = await tx.get(db.collection(collection).doc(assignment.resourceId));
+    if (!resource.exists) fail('not-found', 'İçerik kaldırılmış. Öğretmeninizle iletişime geçin.');
+    return resource.data();
+  }
   function assigned(assignment, identity) {
     return assignment?.active !== false && assignment?.classId === identity.classId &&
       (!(assignment.studentIds || []).length || assignment.studentIds.includes(identity.studentId));
@@ -76,10 +83,12 @@ function createLearningHandlers({ db, HttpsError, FieldValue, requireTeacher }) 
       const ref = db.collection('learning_results').doc(resultId(id, identity.studentId));
       const profileRef = db.collection('chess_progress').doc(`${encodeURIComponent(identity.classId)}--${encodeURIComponent(`student:${identity.studentId}`)}`);
       await db.runTransaction(async tx => {
-        const [assignment, existing, profile] = await Promise.all([tx.get(assignmentRef), tx.get(ref), tx.get(profileRef)]);
+        const [assignment, existing] = await Promise.all([tx.get(assignmentRef), tx.get(ref)]);
         if (!assignment.exists || !assigned(assignment.data(), identity)) fail('permission-denied', 'Bu çalışma size atanmadı veya kapatıldı.');
+        await readResource(tx, assignment.data());
         if (existing.exists) return;
-        const baseline = profile.data()?.progress || {};
+        const baseline = assignment.data().kind.startsWith('chess-')
+          ? (await tx.get(profileRef)).data()?.progress || {} : {};
         const evidence = ['chess-week', 'chess-puzzle'].includes(assignment.data().kind) ? evidenceFor(assignment.data(), baseline) : null;
         tx.set(ref, { ...identity, assignmentId: id, kind: assignment.data().kind, title: assignment.data().title,
           status: evidence ? 'completed' : 'started', startedAt: FieldValue.serverTimestamp(), completedAt: evidence ? FieldValue.serverTimestamp() : null,
@@ -104,15 +113,13 @@ function createLearningHandlers({ db, HttpsError, FieldValue, requireTeacher }) 
         if (existing.data().status === 'completed') return;
         if (assignment.data().kind.startsWith('chess-')) fail('failed-precondition', 'Satranç sonucu kayıtlı ilerlemeden otomatik alınır.');
         let evidence = { viewed: true };
-        if (assignment.data().kind === 'activity') {
-          const activity = await tx.get(db.collection('activities').doc(assignment.data().resourceId));
-          if (activity.data()?.is_test) {
-            const data = submission?.data();
-            if (!data || data.student_id !== identity.studentId || data.class_id !== identity.classId || data.activity_id !== assignment.data().resourceId || data.assignment_id !== id || !data.submitted_at) fail('failed-precondition', 'Testin kaydedilmiş sonucu bulunamadı.');
-            evidence = { submissionId, answers: data.answers || {} };
-          }
+        const resource = await readResource(tx, assignment.data());
+        if (assignment.data().kind === 'activity' && resource.is_test) {
+          const data = submission?.data();
+          if (!data || data.student_id !== identity.studentId || data.class_id !== identity.classId || data.activity_id !== assignment.data().resourceId || data.assignment_id !== id || !data.submitted_at) fail('failed-precondition', 'Testin kaydedilmiş sonucu bulunamadı.');
+          evidence = { submissionId, answers: data.answers || {} };
         }
-        tx.update(ref, { status: 'completed', evidence, completionSource: submissionId ? 'activity-submission' : 'student-report', completedAt: FieldValue.serverTimestamp() });
+        tx.update(ref, { status: 'completed', evidence, completionSource: evidence.submissionId ? 'activity-submission' : 'student-report', completedAt: FieldValue.serverTimestamp() });
       });
       return { ok: true };
     },

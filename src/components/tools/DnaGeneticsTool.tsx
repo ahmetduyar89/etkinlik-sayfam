@@ -15,8 +15,6 @@ import {
     AlertCircle,
     Info,
     RefreshCw,
-    Play,
-    Pause,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -109,7 +107,7 @@ export function DnaGeneticsTool({ onClose, onInsertImage }: DnaGeneticsToolProps
 
     // ── DNA Bulmacası Durumları ───────────────────────────────────────
     const initialChain1: BaseType[] = ['A', 'T', 'G', 'C', 'T', 'A', 'C', 'G'];
-    const [chain1, setChain1] = React.useState<BaseType[]>(initialChain1);
+    const [chain1] = React.useState<BaseType[]>(initialChain1);
     const [userChain2, setUserChain2] = React.useState<(BaseType | null)[]>(new Array(8).fill(null));
     const [replicationStep, setReplicationStep] = React.useState<number>(0);
     const [isReplicating, setIsReplicating] = React.useState(false);
@@ -126,10 +124,10 @@ export function DnaGeneticsTool({ onClose, onInsertImage }: DnaGeneticsToolProps
 
     // 4 yavru kombinasyonu
     const offspring = [
-        [p1Alleles[0], p2Alleles[0]].sort((a, b) => (a === selectedTrait.domLetter ? -1 : 1)).join(''),
-        [p1Alleles[0], p2Alleles[1]].sort((a, b) => (a === selectedTrait.domLetter ? -1 : 1)).join(''),
-        [p1Alleles[1], p2Alleles[0]].sort((a, b) => (a === selectedTrait.domLetter ? -1 : 1)).join(''),
-        [p1Alleles[1], p2Alleles[1]].sort((a, b) => (a === selectedTrait.domLetter ? -1 : 1)).join(''),
+        [p1Alleles[0], p2Alleles[0]].sort((a, b) => Number(b === selectedTrait.domLetter) - Number(a === selectedTrait.domLetter)).join(''),
+        [p1Alleles[0], p2Alleles[1]].sort((a, b) => Number(b === selectedTrait.domLetter) - Number(a === selectedTrait.domLetter)).join(''),
+        [p1Alleles[1], p2Alleles[0]].sort((a, b) => Number(b === selectedTrait.domLetter) - Number(a === selectedTrait.domLetter)).join(''),
+        [p1Alleles[1], p2Alleles[1]].sort((a, b) => Number(b === selectedTrait.domLetter) - Number(a === selectedTrait.domLetter)).join(''),
     ];
 
     // Genotip istatistikleri

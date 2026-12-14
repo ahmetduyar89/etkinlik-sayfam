@@ -1,3 +1,4 @@
+import type { Renderer } from './objectDrawing';
 import { animatedElement } from './elements/animation';
 // src/components/drawing/libraryObjects.ts
 // Matematik ve fen nesne kütüphanelerini tek bir katalogda birleştirir.
@@ -72,7 +73,7 @@ export const NEW_BRANCH_TOOL_ITEMS: MathCatalogItem[] = [
     },
 ];
 
-const NEW_TOOL_RENDERERS: Record<string, (k: any) => void> = {
+const NEW_TOOL_RENDERERS: Record<string, Renderer> = {
     tool_simple_machines: (k) => {
         const { r } = k;
         const cx = r.x + r.w * 0.5;

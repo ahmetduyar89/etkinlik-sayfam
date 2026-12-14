@@ -30,7 +30,6 @@ export function CompassTool({ onClose, onDrawCircle }: CompassToolProps) {
         if (toolRef.current && onDrawCircle) {
             const rect = toolRef.current.getBoundingClientRect();
             // Actual screen position of needle tip
-            const rad = (angle * Math.PI) / 180;
             // Center is rotated around needle point:
             const cx = rect.left + needleX;
             const cy = rect.top + needleY;

@@ -145,7 +145,7 @@ export function renderDna3D(k: Ctx) {
     }
 }
 
-export const DNA_3D_CONTROLS = (r: Rect, o: MathObject): SimControl[] => [
+export const DNA_3D_CONTROLS = (r: Rect, _o: MathObject): SimControl[] => [
     {
         id: 'rotate',
         type: 'drag',

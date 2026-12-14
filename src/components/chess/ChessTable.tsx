@@ -16,7 +16,7 @@ import { ArrowLeft, Check, Copy, Flag, Handshake, Loader2, RefreshCw, Users, X }
 import { ChessBoardView } from './ChessBoardView';
 import { MoveList, PlayerBar, ResultBanner } from './TableParts';
 import { advantageOf, useTicker } from './tableUtils';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import { cn } from '../../utils/cn';
 import { sanTr, type PieceColor } from '../../lib/chess/engine/Chess';
 import {

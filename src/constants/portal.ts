@@ -16,7 +16,7 @@
 //       Defterlerim → 'notebooks'). Kabuk gerisini halleder.
 // ─────────────────────────────────────────────────────────────────────
 import type { LucideIcon } from 'lucide-react';
-import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, School, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
+import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, School, Send, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
 import type { MainView } from '../types';
 
 export type ModuleKind = 'internal' | 'static' | 'folder';
@@ -60,6 +60,22 @@ export interface PortalModule {
 }
 
 export const PORTAL_MODULES: PortalModule[] = [
+    {
+        id: 'origami',
+        title: 'Origami',
+        description: 'Kare kâğıttan çiçek, hayvan yüzü, zarf ve başka modeller yapmak için resimli katlama adımlarını izleyin.',
+        meta: '11 model · Basit ve orta düzey',
+        icon: Send,
+        accent: {
+            icon: 'from-rose-400 to-orange-500',
+            strip: 'from-rose-300 via-orange-300 to-amber-200',
+            glow: 'rgba(244, 114, 82, 0.26)',
+        },
+        kind: 'static',
+        href: '/origami/',
+        status: 'ready',
+        level: 'hepsi',
+    },
     {
         id: 'siniflar',
         title: 'Sınıflar',

@@ -309,7 +309,7 @@ export function renderSolids3D(k: Ctx) {
 }
 
 // Simülasyon etkileşim kontrolleri
-export const SOLIDS_3D_CONTROLS = (r: Rect, o: MathObject): SimControl[] => {
+export const SOLIDS_3D_CONTROLS = (r: Rect, _o: MathObject): SimControl[] => {
     // Nesnenin ortasında döndürme kontrol noktası
     return [
         {

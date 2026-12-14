@@ -37,9 +37,9 @@ import { pdfBoxFromPoints } from '../../constants/pageSizes';
 import { cn } from '../../utils/cn';
 import { copyText } from '../../utils/clipboard';
 import { Modal } from '../common/Modal';
-import { useToast } from '../common/ToastProvider';
-import { useConfirm } from '../common/ConfirmDialog';
-import { usePrompt } from '../common/PromptDialog';
+import { useToast } from '../common/useToast';
+import { useConfirm } from '../common/useConfirm';
+import { usePrompt } from '../common/usePrompt';
 import { NotebookEditor } from './NotebookEditor';
 import { deleteNotebookPages } from './notebookContent';
 import { ActivityPicker } from './ActivityPicker';
@@ -315,8 +315,8 @@ export function NotebooksView() {
 
             toast.success(`"${file.name}" buluta kaydedildi; tüm cihazlarda hazır (${numPages} sayfa).`);
             setOpenNotebookId(ref.id);
-        } catch (err: any) {
-            toast.error('PDF açılırken hata oluştu: ' + (err?.message || 'Bilinmeyen hata'));
+        } catch (err) {
+            toast.error('PDF açılırken hata oluştu: ' + (err instanceof Error && err.message ? err.message : 'Bilinmeyen hata'));
         } finally {
             setIsImportingPdf(false);
         }

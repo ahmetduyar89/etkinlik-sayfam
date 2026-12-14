@@ -8,7 +8,6 @@ import {
     clampInt,
     isIconSize,
     simValue,
-    withAlpha,
     type Ctx,
     type MathCatalogItem,
     type Rect,
@@ -474,7 +473,6 @@ export const clusteredBarRender: Renderer = (k: Ctx) => {
 
     // Eksen moduna göre grupları ve alt kategorileri ayarla
     const isSwapped = s.axisMode === 1;
-    const groupVar = isSwapped ? ctx.varB : ctx.varA;
     const groupLabels = isSwapped ? ctx.catB : ctx.catA;
     const legendVar = isSwapped ? ctx.varA : ctx.varB;
     const legendLabels = isSwapped ? ctx.catA : ctx.catB;

@@ -153,3 +153,47 @@
 .gn-board .gn-popover p{font-size:13px}
 .gn-board .gn-favorite{width:64px;height:52px}
 .gn-board .gn-favorite-remove{width:26px;height:26px}
+
+/* Pen inspector. Keep the trial surface and the frequently used controls together. */
+.gn-toolbar .gn-popover[data-panel="pen"]{width:380px;padding:14px 16px 16px;scrollbar-width:thin;color:#26354b;overscroll-behavior:contain}
+.gn-popover[data-panel="pen"] .gn-popover-heading{font-size:15px;color:#21314c;margin:0 0 12px;min-height:28px}
+.gn-popover[data-panel="pen"] .gn-pen-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 10px}
+.gn-popover[data-panel="pen"] .gn-pen-tabs button{min-height:62px;display:flex;flex-direction:column;justify-content:center;align-items:center;font-weight:600;gap:5px;padding:4px;line-height:1.2}
+.gn-practice{border:1px solid #dce4ee;border-radius:12px;overflow:hidden;background:#f8fafd;color:#596b84}
+.gn-practice.is-dark{background:#22324b;color:#f3f6ff}
+.gn-practice>div{display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:11px;font-weight:600}
+.gn-practice>div button{min-height:32px;display:flex;align-items:center;gap:5px;color:inherit}
+.gn-practice button:disabled{opacity:.45}
+.gn-practice canvas{position:static;display:block;width:100%;height:84px;touch-action:none;cursor:crosshair;background:repeating-linear-gradient(transparent 0 27px,#839cca3d 27px 28px)}
+.gn-ink-swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));padding:4px 0}
+.gn-ink-swatches button,.gn-ink-swatches label{display:grid;place-items:center;cursor:pointer;min-height:42px}
+.gn-ink-swatches span,.gn-ink-swatches input{width:23px;height:23px;border-radius:50%;background:var(--ink);box-shadow:inset 0 0 0 1px #70809a44}
+.gn-ink-swatches button[aria-pressed="true"] span{outline:2px solid #5165c5;outline-offset:3px}
+.gn-ink-swatches label{position:relative}
+.gn-ink-swatches label:before{content:"";width:24px;height:24px;position:absolute;border-radius:50%;background:conic-gradient(#ea475f,#ffbe4e,#3cc98b,#5378fa,#9845d7,#ea475f)}
+.gn-ink-swatches input{position:relative;opacity:0;cursor:pointer;width:100%;height:100%;min-width:0}
+.gn-ink-swatches label:focus-within{outline:2px solid #5165c5}
+.gn-popover[data-panel="pen"] .gn-quick-widths{display:flex;gap:6px;margin:0 0 10px}
+.gn-popover[data-panel="pen"] .gn-quick-widths button{display:flex;align-items:center;justify-content:center;flex:1;gap:6px;min-height:38px;background:#f3f6fa;color:#35455f;border-radius:9px;font-size:12px;font-weight:600}
+.gn-popover[data-panel="pen"] .gn-quick-widths button[aria-pressed=true]{background:#edf1ff;box-shadow:inset 0 0 0 1px #8394e7;color:#4256af}
+.gn-popover[data-panel="pen"] .gn-quick-widths span{width:20px;background:currentColor;border-radius:6px}
+.gn-popover[data-panel="pen"] .gn-range{display:block;margin:6px 0}
+.gn-popover[data-panel="pen"] .gn-range input{margin:0;height:27px;touch-action:pan-y}
+.gn-popover[data-panel="pen"] .gn-section-label{font-size:12px;color:#42516a;margin:8px 0 6px}
+.gn-popover[data-panel="pen"] .gn-segmented button{min-height:38px}
+.gn-ink-details{margin-top:12px;border-top:1px solid #e5ebf3}
+.gn-ink-details summary{cursor:pointer;font-size:13px;line-height:44px;font-weight:600;color:#42516a}
+.gn-ink-details .gn-toggle{min-height:42px;margin:0}
+@media(max-width:700px){
+ .notebook-editor .gn-notebook:not(.gn-dock) .gn-popover{position:fixed;left:50%;top:calc(65px + var(--app-safe-top,0px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 80px - var(--app-safe-top,0px) - var(--app-safe-bottom,0px))}
+ .gn-toolbar .gn-popover[data-panel="pen"]{padding:12px}
+}
+.gn-pen-width-bar{display:none}
+@media(min-width:1250px){
+ .gn-notebook:not(.gn-board) .gn-pen-width-bar{display:flex;gap:2px;flex-shrink:0}
+ .gn-pen-width-bar button{display:grid;place-items:center;width:36px;height:40px;border-radius:9px}
+ .gn-pen-width-bar button span{width:21px;border-radius:6px;box-shadow:0 0 0 .5px #53678855}
+ .gn-pen-width-bar button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #c9d4f9;background:#eef2ff}
+}
+.gn-notebook .gn-notebook-main{justify-content:safe center}
+.gn-notebook.gn-dock .gn-notebook-main{justify-content:flex-start}

@@ -4,7 +4,7 @@
 // çizim ve nesne sayıları, önbellek durumu ve anlık FPS takibi sunar.
 
 import React from 'react';
-import { Activity, X, Eye, EyeOff, Layers, Cpu, Maximize } from 'lucide-react';
+import { Activity, X } from 'lucide-react';
 import type { Viewport } from '../../types';
 
 interface PDFDebugOverlayProps {
@@ -28,7 +28,6 @@ export function PDFDebugOverlay({
     pageIndex,
     totalPages,
     view,
-    canvasSize,
     pageBox,
     rotation = 0,
     annotationCount,

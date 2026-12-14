@@ -4,7 +4,6 @@
 
 import type { MathObject } from '../../types';
 import {
-    clamp,
     clampInt,
     isIconSize,
     simValue,
@@ -548,7 +547,7 @@ export const ebobEkokRender: Renderer = (k: Ctx) => {
 };
 
 export const ebobEkokSpec: SimSpec = {
-    controls: (r: Rect, o: MathObject): SimControl[] => {
+    controls: (r: Rect, _o: MathObject): SimControl[] => {
         const fs = Math.max(9, Math.min(15, Math.min(r.w, r.h) / 18));
         return [
             {

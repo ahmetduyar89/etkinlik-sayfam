@@ -1,18 +1,8 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle } from 'lucide-react';
 
-interface ConfirmOptions {
-    title?: string;
-    message: string;
-    confirmLabel?: string;
-    cancelLabel?: string;
-    variant?: 'danger' | 'default';
-}
-
-type Confirm = (opts: ConfirmOptions) => Promise<boolean>;
-
-const ConfirmContext = createContext<Confirm | null>(null);
+import { ConfirmContext, type Confirm, type ConfirmOptions } from './useConfirm';
 
 export function ConfirmDialogProvider({ children }: { children: React.ReactNode }) {
     const [state, setState] = useState<ConfirmOptions | null>(null);
@@ -121,11 +111,4 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
             </AnimatePresence>
         </ConfirmContext.Provider>
     );
-}
-
-export function useConfirm(): Confirm {
-    const ctx = useContext(ConfirmContext);
-    if (!ctx)
-        throw new Error('useConfirm must be used within a ConfirmDialogProvider');
-    return ctx;
 }

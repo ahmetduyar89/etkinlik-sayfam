@@ -1,3 +1,4 @@
+import type { PdfDocument } from '../../types/pdf';
 // src/components/tools/PdfViewerTool.tsx
 // Profesyonel PDF Dokümanı Açma, Sayfa Sayfa İnceleme ve Soru Kırpma Aracı.
 // Mozilla PDF.js ile yüksek çözünürlüklü tembel (lazy) render; IndexedDB yerel saklama ve tahtaya doğrudan damgalama.
@@ -16,16 +17,11 @@ import {
     ZoomOut,
     Crop,
     Camera,
-    RotateCcw,
     Check,
-    FolderOpen,
     Loader2,
-    AlertCircle,
-    Info,
-    Sparkles,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import {
     savePdfToDB,
     loadPdfFromDB,
@@ -56,7 +52,7 @@ export function PdfViewerTool({ onClose, onInsertImage }: PdfViewerToolProps) {
     const [isMaximized, setIsMaximized] = React.useState(false);
     const [isLoading, setIsLoading] = React.useState(false);
     const [loadingMsg, setLoadingMsg] = React.useState('PDF yükleniyor...');
-    const [pdfDoc, setPdfDoc] = React.useState<any>(null);
+    const [pdfDoc, setPdfDoc] = React.useState<PdfDocument | null>(null);
     const [fileName, setFileName] = React.useState<string>('');
     const [pageNum, setPageNum] = React.useState<number>(1);
     const [totalPages, setTotalPages] = React.useState<number>(0);
@@ -108,7 +104,7 @@ export function PdfViewerTool({ onClose, onInsertImage }: PdfViewerToolProps) {
             getRecentPdfsFromDB().then((list) => setRecentPdfs(list));
 
             toast.success(`"${file.name}" yüklendi (${doc.numPages} sayfa).`);
-        } catch (err: any) {
+        } catch (err) {
             console.error('PDF yükleme hatası:', err);
             toast.error('PDF dosyası açılırken hata oluştu.');
         } finally {

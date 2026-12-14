@@ -10,6 +10,22 @@ import { CLASS_ROSTER } from '../../apps/satranc/src/data/classRoster.js';
 
 import { INITIAL_CLASSES } from '../constants/initialClasses';
 
+interface ChessRosterClass {
+    id: string;
+    name: string;
+    students: { id: string; name: string; removed?: boolean }[];
+}
+interface ChessBoard { whiteId?: string | null; blackId?: string | null }
+interface ChessLocalData {
+    version: number;
+    activeClassId: string | null;
+    classes: ChessRosterClass[];
+    matches: (ChessBoard & { classId: string })[];
+    tournaments: { classId: string; playerIds?: string[]; withdrawn?: string[]; rounds: ChessBoard[][] }[];
+    rosterVersion: string | null;
+}
+interface EncryptedRoster { salt: string; nonce: string; data: string; tag: string; iterations: number }
+
 const CLASSES_COLLECTION = 'classes';
 const LOCAL_CACHE_KEY = 'etkinlik_siniflar_cache';
 const CHESS_STORAGE_KEY = 'satranc-okulu-siniflar';
@@ -82,7 +98,7 @@ export async function fetchAllClasses(): Promise<ClassRoom[]> {
 export function syncClassesToChess(classes: ClassRoom[], activeClassId?: string): void {
     try {
         const existingRaw = localStorage.getItem(CHESS_STORAGE_KEY);
-        let chessData: any = {
+        let chessData: ChessLocalData = {
             version: 1,
             activeClassId: activeClassId || null,
             classes: [],
@@ -143,14 +159,14 @@ export function syncClassesToChess(classes: ClassRoom[], activeClassId?: string)
             }
         }
 
-        const remapStudent = (id: unknown) => studentIdMap.get(String(id || '')) || id;
-        chessData.matches = chessData.matches.map((match: any) => ({
+        const remapStudent = <T extends string | null | undefined>(id: T): string | T => studentIdMap.get(id ?? '') ?? id;
+        chessData.matches = chessData.matches.map((match) => ({
             ...match,
             classId: classIdMap.get(match.classId) || match.classId,
             whiteId: remapStudent(match.whiteId),
             blackId: remapStudent(match.blackId),
         }));
-        chessData.tournaments = chessData.tournaments.map((tournament: any) => ({
+        chessData.tournaments = chessData.tournaments.map((tournament) => ({
             ...tournament,
             classId: classIdMap.get(tournament.classId) || tournament.classId,
             playerIds: Array.isArray(tournament.playerIds)
@@ -160,7 +176,7 @@ export function syncClassesToChess(classes: ClassRoom[], activeClassId?: string)
                 ? tournament.withdrawn.map(remapStudent)
                 : tournament.withdrawn,
             rounds: Array.isArray(tournament.rounds)
-                ? tournament.rounds.map((round: any[]) => round.map((board: any) => ({
+                ? tournament.rounds.map((round) => round.map((board) => ({
                     ...board,
                     whiteId: remapStudent(board?.whiteId),
                     blackId: remapStudent(board?.blackId),
@@ -203,9 +219,9 @@ export function syncClassesToChess(classes: ClassRoom[], activeClassId?: string)
         chessData.classes = converted;
         if (activeClassId) {
             chessData.activeClassId = activeClassId;
-        } else if (classIdMap.has(chessData.activeClassId)) {
-            chessData.activeClassId = classIdMap.get(chessData.activeClassId);
-        } else if (!chessData.activeClassId && converted.length > 0) {
+        } else if (chessData.activeClassId) {
+            chessData.activeClassId = classIdMap.get(chessData.activeClassId) ?? chessData.activeClassId;
+        } else if (converted.length > 0) {
             chessData.activeClassId = converted[0].id;
         }
 
@@ -220,17 +236,17 @@ export function getSatrancLocalStorageStatus(): {
     hasClasses: boolean;
     classCount: number;
     studentCount: number;
-    classes: Array<{ id: string; name: string; students: any[] }>;
+    classes: ChessRosterClass[];
 } {
     try {
         const raw = localStorage.getItem(CHESS_STORAGE_KEY);
         if (!raw) return { hasClasses: false, classCount: 0, studentCount: 0, classes: [] };
-        const parsed = JSON.parse(raw);
+        const parsed: ChessLocalData | null = JSON.parse(raw);
         if (!parsed || !Array.isArray(parsed.classes)) {
             return { hasClasses: false, classCount: 0, studentCount: 0, classes: [] };
         }
-        const valid = parsed.classes.filter((c: any) => c && c.name);
-        const totalStudents = valid.reduce((acc: number, c: any) => acc + (c.students?.length || 0), 0);
+        const valid = parsed.classes.filter((c) => c && c.name);
+        const totalStudents = valid.reduce((acc, c) => acc + (c.students?.length || 0), 0);
         return {
             hasClasses: valid.length > 0,
             classCount: valid.length,
@@ -269,8 +285,8 @@ export async function importFromSatrancLocalStorage(): Promise<{ added: number; 
             .replace(/[^a-z0-9]/g, '') || `sinif${Math.floor(100 + Math.random() * 900)}`;
 
         const students: ClassStudent[] = (satClass.students || [])
-            .filter((s: any) => !s.removed && s.name)
-            .map((s: any, idx: number) => ({
+            .filter((s) => !s.removed && s.name)
+            .map((s, idx) => ({
                 id: s.id || `st_${idx + 1}`,
                 name: s.name,
             }));
@@ -305,7 +321,7 @@ async function hmacKey(raw: Uint8Array) {
     return crypto.subtle.importKey('raw', raw as unknown as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-export async function decryptSatrancRoster(payload: any, password: string): Promise<any | null> {
+export async function decryptSatrancRoster(payload: EncryptedRoster, password: string): Promise<{ classes: ChessRosterClass[] } | null> {
     if (!globalThis.crypto?.subtle) {
         throw new Error('Bu tarayıcıda şifre çözme desteklenmiyor.');
     }
@@ -384,7 +400,7 @@ export async function importFromSatrancEncryptedRoster(password: string): Promis
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '') || `sinif${Math.floor(100 + Math.random() * 900)}`;
 
-        const students: ClassStudent[] = (satClass.students || []).map((s: any, idx: number) => ({
+        const students: ClassStudent[] = (satClass.students || []).map((s, idx) => ({
             id: s.id || `st_${idx + 1}`,
             name: s.name,
         }));
@@ -452,8 +468,8 @@ export function useClassrooms() {
                     onError
                 );
             }
-        } catch (e: any) {
-            setError(e?.message || 'Bilinmeyen hata');
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Bilinmeyen hata');
             setLoading(false);
         }
 

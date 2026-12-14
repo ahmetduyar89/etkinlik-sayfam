@@ -61,3 +61,19 @@ test('same student IDs in different classes cannot share a match score identity'
   assert.equal(classMatchPlayerId({ classId: 'c1', studentId: 's1' }, 'c1'), 's1');
   assert.equal(classMatchPlayerId({ classId: 'c2', studentId: 's1' }, 'c1'), 'external:c2:s1');
 });
+
+for (const kind of ['activity', 'notebook']) {
+  test(`deleted ${kind} cannot be started or marked complete`, async () => {
+    const s = setup();
+    const key = kind === 'activity' ? 'activities/a1' : 'notebooks/a1';
+    s.records.set(key, { is_test: kind === 'activity' });
+    const assignment = await s.assign({ kind, resourceId: 'a1' });
+    const request = s.request({ assignmentId: assignment.id });
+    const { id } = await s.handlers.startLearningAssignment(request);
+    s.records.delete(key);
+    await rejects(s.handlers.startLearningAssignment(s.request({ assignmentId: assignment.id }, 'student', 's2')), 'not-found');
+    await rejects(s.handlers.completeLearningAssignment(request), 'not-found');
+    assert.equal(s.records.get('learning_results/' + id).status, 'started');
+    assert.equal(s.records.has('learning_results/' + assignment.id + '--s2'), false);
+  });
+}

@@ -14,12 +14,9 @@ import {
     Check,
     RotateCcw,
     Type,
-    Sparkles,
-    BookOpen,
-    Atom,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 
 export interface MathFormulaToolProps {
     onClose: () => void;

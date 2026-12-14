@@ -458,6 +458,7 @@ export interface DrawConfig {
     ephemeral?: boolean;
     /** Kalem kullanılırken parmak/avuç dokunuşlarını yok say. */
     palmRejection?: boolean;
+    fingerPan?: boolean;
     /** Akıllı tahta giriş profili: otomatik algıla, her zaman açık ya da kapalı. */
     boardMode?: 'auto' | 'on' | 'off';
     /** İşletim sistemi destekliyorsa kalem ucundaki gecikmeyi kapatan mürekkep izi. */

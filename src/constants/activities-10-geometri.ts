@@ -1,7 +1,7 @@
 // src/constants/activities-10-geometri.ts
 // 10. Sınıf Matematik — Yeni Maarif Modeli "Geometrik Şekiller" Ünitesi Etkinlikleri
 // Yüksek etkileşimli, dokunmatik uyumlu, canlı hesaplamalı dinamik geometri simülasyonları
-import type { Activity } from '../types';
+import type { Activity, DriveFolder } from '../types';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    1. DİK ÜÇGENDE TRİGONOMETRİK ORANLAR VE TRİGONOMETRİK ÖZDEŞLİKLER
@@ -1562,7 +1562,7 @@ render();
 </body>
 </html>`;
 
-export const DEFAULT_GEOMETRI_FOLDERS: any[] = [
+export const DEFAULT_GEOMETRI_FOLDERS: DriveFolder[] = [
     {
         id: 'folder-10-geometrik-sekiller',
         name: 'Geometrik Şekiller',

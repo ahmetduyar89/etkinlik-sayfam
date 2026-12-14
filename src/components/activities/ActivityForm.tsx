@@ -192,9 +192,9 @@ export function ActivityForm({
                     { contentType: 'application/json' }
                 );
                 storage_url = await getDownloadURL(storageRef);
-            } catch (err: any) {
+            } catch (err) {
                 console.error('HTML upload error:', err);
-                const rawError = err?.message || String(err);
+                const rawError = err instanceof Error ? err.message : String(err);
                 setUploadError(`HTML kaydedilemedi: ${rawError}. Firebase Storage yetkilerini, kurallarını veya bağlantınızı kontrol edin.`);
                 setIsProcessing(false);
                 return;
@@ -203,8 +203,7 @@ export function ActivityForm({
             }
         }
 
-        let finalUnit = isNewUnit ? newUnitName.trim() : unitVal;
-        if (finalUnit === '') finalUnit = undefined as any;
+        const finalUnit = isNewUnit ? newUnitName.trim() : unitVal;
 
         onSubmit({
             title,

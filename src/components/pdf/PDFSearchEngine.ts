@@ -1,3 +1,4 @@
+import type { PdfDocument } from '../../types/pdf';
 // src/components/pdf/PDFSearchEngine.ts
 // Yüksek performanslı PDF Metin Arama Motoru.
 // PDF sayfalarındaki metin katmanını arka planda asenkron olarak tarar,
@@ -11,17 +12,17 @@ export interface PDFSearchMatch {
 }
 
 export class PDFSearchEngine {
-    private doc: any = null;
+    private doc: PdfDocument | null = null;
     private pageTextCache = new Map<number, string>();
     private isIndexing = false;
 
-    constructor(doc?: any) {
+    constructor(doc?: PdfDocument) {
         if (doc) {
             this.setDocument(doc);
         }
     }
 
-    setDocument(doc: any) {
+    setDocument(doc: PdfDocument) {
         this.doc = doc;
         this.pageTextCache.clear();
         this.isIndexing = false;
@@ -40,7 +41,7 @@ export class PDFSearchEngine {
             const page = await this.doc.getPage(pageNum);
             const textContent = await page.getTextContent();
             const text = textContent.items
-                .map((item: any) => item.str || '')
+                .map(item => 'str' in item ? item.str : '')
                 .join(' ')
                 .replace(/\s+/g, ' ');
 

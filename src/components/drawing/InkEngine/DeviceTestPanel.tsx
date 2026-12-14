@@ -1,7 +1,7 @@
 import React from 'react';
 import { DeviceSession, type InkDiagnostic } from './deviceSession';
 
-export const deviceTestTasks = [
+const deviceTestTasks = [
     'Hafif, orta ve güçlü basınçla üç uzun çizgi çiz.',
     'Aynı cümleyi yavaş ve hızlı yaz: “Bugün kalem deneyimini karşılaştırıyorum.”',
     'Küçük e/ş/ğ harfleri, sıkı döngüler ve keskin V köşeleri çiz.',

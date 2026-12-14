@@ -22,7 +22,7 @@ import { PORTAL_MODULES, type PortalModule } from '../../constants/portal';
 import { findExperimentByFile } from '../../constants/experiments';
 import { useClassrooms, syncClassesToChess } from '../../lib/classrooms';
 import { getSession, lockApp, saveSession } from '../../utils/auth';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { createClassLessonNotebook, db } from '../../lib/firebase';
 import type { ClassRoom, Notebook } from '../../types';

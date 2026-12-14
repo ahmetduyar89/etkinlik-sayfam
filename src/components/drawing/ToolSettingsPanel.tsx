@@ -7,7 +7,6 @@ import {
     Triangle,
     MoveRight,
     ArrowRightLeft,
-    PaintBucket,
     PenTool,
     Feather,
     Brush,
@@ -158,15 +157,15 @@ export function ToolSettingsPanel({
                                     Çizgi Deseni
                                 </span>
                                 <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10 text-center">
-                                    {[
+                                    {([
                                         { id: 'solid', label: 'Düz' },
                                         { id: 'dashed', label: 'Kesikli' },
                                         { id: 'dotted', label: 'Noktalı' },
-                                    ].map((d) => (
+                                    ] as const).map((d) => (
                                         <button
                                             key={d.id}
                                             type="button"
-                                            onClick={() => setConfig({ ...config, dash: d.id as any })}
+                                            onClick={() => setConfig({ ...config, dash: d.id })}
                                             className={cn(
                                                 'py-1 rounded-lg text-xs font-semibold transition-all',
                                                 (config.dash ?? 'solid') === d.id
@@ -498,17 +497,17 @@ export function ToolSettingsPanel({
                             Şekil Dolgusu
                         </span>
                         <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10 text-center">
-                            {[
+                            {([
                                 { id: 'none', label: 'Yok' },
                                 { id: 'transparent', label: 'Saydam' },
                                 { id: 'solid', label: 'Opak' },
-                            ].map((m) => (
+                            ] as const).map((m) => (
                                 <button
                                     key={m.id}
                                     type="button"
                                     onClick={() => setConfig({
                                         ...config,
-                                        shapeFillMode: m.id as any,
+                                        shapeFillMode: m.id,
                                         fillEnabled: m.id !== 'none',
                                     })}
                                     className={cn(
@@ -545,15 +544,15 @@ export function ToolSettingsPanel({
                             Kenarlık Deseni
                         </span>
                         <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10 text-center">
-                            {[
+                            {([
                                 { id: 'solid', label: 'Düz' },
                                 { id: 'dashed', label: 'Kesikli' },
                                 { id: 'dotted', label: 'Noktalı' },
-                            ].map((b) => (
+                            ] as const).map((b) => (
                                 <button
                                     key={b.id}
                                     type="button"
-                                    onClick={() => setConfig({ ...config, shapeBorderStyle: b.id as any })}
+                                    onClick={() => setConfig({ ...config, shapeBorderStyle: b.id })}
                                     className={cn(
                                         'py-1 rounded-lg text-xs font-semibold transition-all',
                                         (config.shapeBorderStyle ?? 'solid') === b.id

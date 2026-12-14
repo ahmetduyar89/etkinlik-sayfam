@@ -26,6 +26,10 @@ export function predictedSamples(event: PointerEvent, horizonMs: number = INK_CO
         .sort((a, b) => a.timeStamp - b.timeStamp).slice(0, INK_CONFIGURATION.predictionCount);
 }
 
+export function smoothingFactor(level?: 'natural' | 'smooth' | 'calligraphy') {
+    return level === 'natural' ? .5 : level === 'calligraphy' ? 1.35 : 1;
+}
+
 const alpha = (cutoff: number, dt: number) => 1 / (1 + 1 / (2 * Math.PI * cutoff * dt));
 
 /** Per-stroke state; prediction runs on a copy and cannot affect confirmed input. */
@@ -51,7 +55,7 @@ export class InkInput {
     sample(event: PointerEvent, position: Point, pen?: PenType, constrained = false): Point | null {
         if (![position.x, position.y, event.timeStamp].every(Number.isFinite)) return null;
         // Pozisyon değişmediyse mükerrer örneği atla
-        if (this.raw && this.filtered && position.x === this.raw.x && position.y === this.raw.y && event.pressure === this.filtered.pressure && event.tiltX === this.filtered.tiltX && event.tiltY === this.filtered.tiltY && event.twist === this.filtered.twist) return null;
+        if (!constrained && this.raw && this.filtered && position.x === this.raw.x && position.y === this.raw.y && event.pressure === this.filtered.pressure && event.tiltX === this.filtered.tiltX && event.tiltY === this.filtered.tiltY && event.twist === this.filtered.twist) return null;
         if (this.raw && event.timeStamp < this.time) return null;
         const timeDiff = this.raw ? (event.timeStamp - this.time) / 1000 : 0;
         const dt = this.raw ? Math.min(0.1, Math.max(0.002, timeDiff > 0 ? timeDiff : 1 / 120)) : 1 / 120;
@@ -62,8 +66,9 @@ export class InkInput {
         this.dx += da * (vx - this.dx);
         this.dy += da * (vy - this.dy);
         const speed = Math.hypot(vx, vy);
+        // Pressure and nib response follow physical motion, independent of document zoom.
         const va = 1 - Math.exp(-dt / INK_CONFIGURATION.velocityTimeConstant);
-        this.velocity += va * (speed - this.velocity);
+        this.velocity += va * (speed * this.scale - this.velocity);
         const previousDirection = this.direction;
         // Board jitter flips the instantaneous direction at slow speeds. A corner
         // therefore needs real (low-passed) writing speed; the turn itself is still

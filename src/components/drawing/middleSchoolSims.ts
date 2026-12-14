@@ -4,24 +4,17 @@
 
 import type { MathObject } from '../../types';
 import {
-    arrow,
     clamp,
     clampInt,
-    ellipse,
-    fillShape,
     fitText,
     fmtNum,
-    isIconSize,
     label,
     line,
-    panel,
-    path,
     roundRect,
     simValue,
     withAlpha,
     type Ctx,
     type MathCatalogItem,
-    type Rect,
     type Renderer,
     type SimControl,
     type SimSpec,
@@ -448,8 +441,7 @@ export const algebraBalanceRender: Renderer = (k) => {
 };
 
 export const algebraBalanceSpec: SimSpec = {
-    controls: (r, o): SimControl[] => {
-        const s = balanceEqState(o);
+    controls: (r): SimControl[] => {
         const fs = Math.max(9, Math.min(20, Math.min(r.w, r.h) / 13));
         const by = r.y + r.h - fs * 1.4;
         return [
@@ -642,8 +634,7 @@ export const factorTreeRender: Renderer = (k) => {
 const TREE_PRESETS = [12, 18, 24, 36, 48, 60, 72, 84, 90, 100, 120];
 
 export const factorTreeSpec: SimSpec = {
-    controls: (r, o): SimControl[] => {
-        const s = factorTreeState(o);
+    controls: (r): SimControl[] => {
         const fs = Math.max(9, Math.min(20, Math.min(r.w, r.h) / 13));
         const by = r.y + r.h - fs * 1.4;
         return [
@@ -967,8 +958,7 @@ export const fractionPercentDecimalRender: Renderer = (k) => {
 };
 
 export const fractionPercentDecimalSpec: SimSpec = {
-    controls: (r, o): SimControl[] => {
-        const s = gridPercentState(o);
+    controls: (r): SimControl[] => {
         const fs = Math.max(9, Math.min(20, Math.min(r.w, r.h) / 13));
         const by = r.y + r.h - fs * 1.4;
         return [
@@ -1146,7 +1136,7 @@ export const shadowScreenRender: Renderer = (k) => {
 };
 
 export const shadowScreenSpec: SimSpec = {
-    controls: (r, o): SimControl[] => {
+    controls: (r, _o): SimControl[] => {
         const fs = Math.max(9, Math.min(20, Math.min(r.w, r.h) / 13));
         const by = r.y + r.h - fs * 1.4;
         return [
@@ -1460,8 +1450,7 @@ export const densityColumnRender: Renderer = (k) => {
 };
 
 export const densityColumnSpec: SimSpec = {
-    controls: (r, o): SimControl[] => {
-        const s = densityColumnState(o);
+    controls: (r): SimControl[] => {
         const fs = Math.max(9, Math.min(20, Math.min(r.w, r.h) / 13));
         const by = r.y + r.h - fs * 1.4;
         return [

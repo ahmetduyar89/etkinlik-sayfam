@@ -56,3 +56,27 @@ test('class transactions create chess records without exposing other classes', a
     await env.cleanup();
   }
 });
+
+test('student workspace reads its assignments and saves answers until final submission', async () => {
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST, 'Start a local Firestore emulator first');
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-chess-rules',
+    firestore: { rules: await readFile(process.env.FIRESTORE_RULES_FILE || 'firestore.rules', 'utf8') }
+  });
+  try {
+    await env.clearFirestore();
+    const student = env.authenticatedContext('student-a', { role: 'student', classId: 'a', studentId: 's1' }).firestore();
+    const ownClass = where('classId', '==', 'a');
+    await assertSucceeds(getDocs(query(collection(student, 'learning_assignments'), ownClass)));
+    await assertSucceeds(getDocs(query(collection(student, 'learning_results'), ownClass, where('studentId', '==', 's1'))));
+    await assertSucceeds(getDocs(query(collection(student, 'chess_matches'), ownClass)));
+    await assertSucceeds(getDocs(query(collection(student, 'chess_progress'), ownClass, where('profileId', '==', 'student:s1'))));
+    const submission = doc(student, 'submissions', 'test1');
+    await assertSucceeds(setDoc(submission, { activity_id: 'a1', class_id: 'a', student_id: 's1', owner_uid: 'student-a', answers: {}, submitted_at: null }));
+    await assertSucceeds(setDoc(submission, { answers: { q1: 'A' } }, { merge: true }));
+    await assertSucceeds(setDoc(submission, { answers: { q1: 'B' }, submitted_at: new Date().toISOString() }, { merge: true }));
+    await assertFails(setDoc(submission, { answers: { q1: 'C' } }, { merge: true }));
+  } finally {
+    await env.cleanup();
+  }
+});

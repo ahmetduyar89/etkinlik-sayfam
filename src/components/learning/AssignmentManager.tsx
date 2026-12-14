@@ -4,7 +4,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { archiveLearningAssignment, LEARNING_LABELS, MINI_GAME_OPTIONS, saveLearningAssignment, useLearning } from '../../lib/learning';
 import { EXPERIMENTS_CATALOG } from '../../constants/experiments';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import type { Activity, ClassRoom, Notebook } from '../../types';
 import type { LearningKind } from '../../types/learning';
 

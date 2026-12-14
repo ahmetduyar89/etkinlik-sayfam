@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const dir = await mkdtemp(join(tmpdir(), 'ink-test-'));
 try {
-    await build({ entryPoints: ['src/components/drawing/InkEngine/input.ts', 'src/components/drawing/InkEngine/pageViewport.ts', 'src/components/notebooks/pageCodec.ts', 'src/components/drawing/InkEngine/physics.ts', 'src/components/drawing/penEngine.ts', 'src/components/drawing/InkEngine/graphite.ts', 'src/components/drawing/InkEngine/frameQueue.ts', 'src/components/drawing/InkEngine/spatialIndex.ts', 'src/components/drawing/InkEngine/history.ts', 'src/components/drawing/InkEngine/activeBounds.ts', 'src/components/drawing/InkEngine/presets.ts', 'src/components/drawing/InkEngine/toolMemory.ts', 'src/components/drawing/InkEngine/simplification.ts', 'src/components/drawing/InkEngine/nativeBridge.ts', 'src/components/drawing/InkEngine/geometry.ts', 'src/components/drawing/InkEngine/deviceProfile.ts', 'src/components/drawing/InkEngine/delegatedInk.ts', 'src/components/drawing/goodnotes/InkEngine.ts'], outdir: dir, bundle: true, platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' } });
+    await build({ entryPoints: ['src/components/drawing/InkEngine/input.ts', 'src/components/drawing/InkEngine/pageViewport.ts', 'src/components/notebooks/pageCodec.ts', 'src/components/notebooks/pageOrder.ts', 'src/components/drawing/InkEngine/physics.ts', 'src/components/drawing/penEngine.ts', 'src/components/drawing/InkEngine/graphite.ts', 'src/components/drawing/InkEngine/frameQueue.ts', 'src/components/drawing/InkEngine/spatialIndex.ts', 'src/components/drawing/InkEngine/history.ts', 'src/components/drawing/InkEngine/activeBounds.ts', 'src/components/drawing/InkEngine/presets.ts', 'src/components/drawing/InkEngine/toolMemory.ts', 'src/components/drawing/InkEngine/simplification.ts', 'src/components/drawing/InkEngine/nativeBridge.ts', 'src/components/drawing/InkEngine/geometry.ts', 'src/components/drawing/InkEngine/deviceProfile.ts', 'src/components/drawing/InkEngine/delegatedInk.ts', 'src/components/drawing/goodnotes/InkEngine.ts'], outdir: dir, bundle: true, platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' } });
     const { actualSizePageView } = await import(pathToFileURL(join(dir, 'drawing/InkEngine/pageViewport.mjs')));
     for (const [page, canvas] of [
         [{x:0,y:0,w:794,h:1123},{w:1373,h:700}],
@@ -20,6 +20,19 @@ try {
     }
     assert.deepEqual(actualSizePageView(null,{w:1000,h:800}),{scale:1,tx:0,ty:0},'unbounded canvas reset');
     const { InkInput, actualSamples, predictedSamples } = await import(pathToFileURL(join(dir, 'drawing/InkEngine/input.mjs')));
+    const { pageMetadataAfterEdit } = await import(pathToFileURL(join(dir, 'notebooks/pageOrder.mjs')));
+    const metadata = { pdf_rotations: { 2: 90 }, pdf_bookmarks: [2, 3] };
+    const rearrange = edit => pageMetadataAfterEdit(metadata, 3, [7, 4, null], edit);
+    assert.deepEqual(rearrange({kind:'move',from:1,to:0}), {
+        pdf_page_map:[4,7,null], page_count:3, pdf_rotations:{1:90}, pdf_bookmarks:[1,3],
+    });
+    assert.deepEqual(rearrange({kind:'delete',index:1}), {
+        pdf_page_map:[7,null], page_count:2, pdf_rotations:{}, pdf_bookmarks:[2],
+    });
+    assert.deepEqual(rearrange({kind:'duplicate',index:1}), {
+        pdf_page_map:[7,4,4,null], page_count:4, pdf_rotations:{2:90,3:90}, pdf_bookmarks:[2,4],
+    });
+    assert.deepEqual(pageMetadataAfterEdit({pdf_bookmarks:[1,3]}, 3, null, {kind:'insert',index:1}), {pdf_bookmarks:[1,4]});
     const { encodePages, decodePages } = await import(pathToFileURL(join(dir, 'notebooks/pageCodec.mjs')));
     const event = (timeStamp, x = 0, pressure = 0.5) => ({ pointerId: 1, pointerType: 'pen', timeStamp, clientX: x, clientY: 0, pressure, tiltX: 25, tiltY: 10, twist: 40 });
     const current = event(20, 20);
@@ -36,7 +49,21 @@ try {
     assert.deepEqual(point, b.sample(event(20, 20), { x: 20, y: 0 }), 'predictions cannot mutate confirmed state');
     assert.equal(a.sample(event(10), { x: 1, y: 1 }), null);
     const pages = [{ strokes: [{ tool: 'pencil', color: '#000', points: [first, point] }], boxes: [] }];
-    assert.deepEqual(decodePages(encodePages(pages)), pages, 'rich points survive save/load');
+    // The notebook codec stores tenths of a page pixel and whole velocity units.
+    const packed = encodePages(pages);
+    const restoredPages = decodePages(packed);
+    assert.deepEqual(restoredPages[0].strokes[0].points, [first, {
+        ...point, x: Math.round(point.x * 10) / 10, velocity: Math.round(point.velocity)
+    }], 'rich samples retain pressure, timing and orientation at codec precision');
+    assert.equal(encodePages(restoredPages), packed, 'saving again must not introduce drift');
+    for (const scale of [.5, 1, 3]) {
+        const pen = new InkInput(1, false, 'stylus', scale);
+        pen.sample(event(0), {x:0,y:0});
+        const moving = pen.sample(event(20), {x:20 / scale,y:0});
+        assert.ok(Math.abs(moving.velocity - point.velocity) < 1e-8, 'zoom-independent pen speed');
+        const end = pen.sample(event(21), {x:20 / scale,y:0}, 'ballpoint', true);
+        assert.equal(end.x, 20 / scale, 'pen lift reaches the last physical sample');
+    }
     assert.deepEqual(decodePages('[{"strokes":[{"tool":"pencil","points":[[1,2,0.5],{"x":3,"y":4}]}]}]')[0].strokes[0].points, [{ x: 1, y: 2, p: 0.5 }, { x: 3, y: 4 }]);
     const { widthFactor, nibFactor, TOOL_PHYSICS, eraserContactRadius } = await import(pathToFileURL(join(dir, 'drawing/InkEngine/physics.mjs')));
     const { getStrokeOutlinePoints, getInkPath } = await import(pathToFileURL(join(dir, 'drawing/penEngine.mjs')));
@@ -63,7 +90,7 @@ try {
     const lowDot = getStrokeOutlinePoints([{ x: 0, y: 0, p: 0.1 }], 3, 'brush', { inkVersion: 2 });
     const highDot = getStrokeOutlinePoints([{ x: 0, y: 0, p: 0.9 }], 3, 'brush', { inkVersion: 2 });
     assert.ok(highDot[0].x > lowDot[0].x, 'dots respond to pressure');
-    const versioned = [{ strokes: [{ ...pages[0].strokes[0], inkVersion: 2, pressureSensitivity: 'firm', opacity: 0.3 }], boxes: [] }];
+    const versioned = [{ strokes: [{ ...restoredPages[0].strokes[0], inkVersion: 2, pressureSensitivity: 'firm', opacity: 0.3 }], boxes: [] }];
     assert.deepEqual(decodePages(encodePages(versioned)), versioned);
     const { InkFrameQueue } = await import(pathToFileURL(join(dir, 'drawing/InkEngine/frameQueue.mjs')));
     const { forEachGraphiteStamp, graphiteDensity, GRAPHITE_CONFIG } = await import(pathToFileURL(join(dir, 'drawing/InkEngine/graphite.mjs')));

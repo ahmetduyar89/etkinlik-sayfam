@@ -1,3 +1,4 @@
+import type { PdfDocument, PdfOutlineEntry } from '../../types/pdf';
 // src/components/pdf/PDFOutlineManager.ts
 // PDF İçindekiler (Table of Contents / Outline) Yöneticisi.
 // PDF dokümanındaki yerleşik başlıkları ve bölümleri okur,
@@ -10,24 +11,24 @@ export interface PDFOutlineItem {
 }
 
 export class PDFOutlineManager {
-    static async getOutline(doc: any): Promise<PDFOutlineItem[]> {
+    static async getOutline(doc: PdfDocument): Promise<PDFOutlineItem[]> {
         if (!doc || typeof doc.getOutline !== 'function') return [];
         try {
             const rawOutline = await doc.getOutline();
             if (!rawOutline || !Array.isArray(rawOutline)) return [];
 
-            const parseItems = async (items: any[]): Promise<PDFOutlineItem[]> => {
+            const parseItems = async (items: PdfOutlineEntry[]): Promise<PDFOutlineItem[]> => {
                 const result: PDFOutlineItem[] = [];
                 for (const item of items) {
                     let pageNumber = 1;
                     if (item.dest) {
                         try {
-                            let dest = item.dest;
+                            let dest: PdfOutlineEntry['dest'] = item.dest;
                             if (typeof dest === 'string') {
                                 dest = await doc.getDestination(dest);
                             }
-                            if (Array.isArray(dest) && dest[0]) {
-                                const pageIndex = await doc.getPageIndex(dest[0]);
+                            if (Array.isArray(dest) && dest[0] != null) {
+                                const pageIndex = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
                                 pageNumber = pageIndex + 1;
                             }
                         } catch {

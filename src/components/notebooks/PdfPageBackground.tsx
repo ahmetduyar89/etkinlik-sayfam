@@ -1,3 +1,4 @@
+import type { PdfDocument, PdfRenderTask } from '../../types/pdf';
 // src/components/notebooks/PdfPageBackground.tsx
 // GoodNotes tarzı PDF sayfa arka plan katmanı.
 // Aktif PDF sayfasını DrawingCanvas'ın altına yüksek çözünürlükte çizer;
@@ -8,7 +9,7 @@ import React from 'react';
 import { FileUp, Loader2, AlertCircle, DownloadCloud, Cloud } from 'lucide-react';
 import type { Viewport } from '../../types';
 import { getPdfDocument, savePdfToDB, uploadPdfToCloud, clearPdfDocCache } from '../../lib/pdfStorage';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 
 interface PdfPageBackgroundProps {
     pdfId: string;
@@ -33,7 +34,7 @@ interface PdfPageBackgroundProps {
     onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
     onRebindSuccess?: () => void;
     onCloudUrlReady?: (url: string, path: string, size?: number) => Promise<void>;
-    onDocLoaded?: (doc: any) => void;
+    onDocLoaded?: (doc: PdfDocument) => void;
     onMissingChange?: (missing: boolean) => void;
 }
 
@@ -77,8 +78,8 @@ export function PdfPageBackground({
         onCanvasReadyRef.current?.(canvasRef.current);
         return () => onCanvasReadyRef.current?.(null);
     }, []);
-    const renderTaskRef = React.useRef<any>(null);
-    const pdfDocRef = React.useRef<any>(null);
+    const renderTaskRef = React.useRef<PdfRenderTask | null>(null);
+    const pdfDocRef = React.useRef<PdfDocument | null>(null);
     const lastRenderedKeyRef = React.useRef<string>('');
     const viewScaleRef = React.useRef(view.scale);
     viewScaleRef.current = view.scale;
@@ -112,11 +113,11 @@ export function PdfPageBackground({
                 setDownloadProgress(null);
                 onDocLoadedRef.current?.(doc);
                 onMissingChangeRef.current?.(false);
-            } catch (err: any) {
+            } catch (err) {
                 if (!isMounted) return;
                 setIsLoading(false);
                 setDownloadProgress(null);
-                const msg = err?.message || '';
+                const msg = err instanceof Error && err.message ? err.message : '';
                 if (
                     msg.includes('PDF verisi bulunamadı') ||
                     msg.includes('buluttan indirilemedi') ||
@@ -234,8 +235,8 @@ export function PdfPageBackground({
 
                 lastRenderedKeyRef.current = renderKey;
                 setRendering(false);
-            } catch (err: any) {
-                if (err?.name === 'RenderingCancelledException') {
+            } catch (err) {
+                if (err instanceof Error && err.name === 'RenderingCancelledException') {
                     return;
                 }
                 setRendering(false);

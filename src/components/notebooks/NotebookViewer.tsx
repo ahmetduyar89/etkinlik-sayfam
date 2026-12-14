@@ -80,6 +80,7 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
                 const content = await loadNotebookPages(notebookId);
                 if (cancelled) return;
                 loadedRev = rev;
+                setError(null);
                 const strokes = content.pages.map((p) => p.strokes);
                 const page = canvasRef.current?.getCurrentPage() ?? 0;
                 setPages(strokes);
@@ -112,6 +113,11 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
                 }
                 setNotebook(meta);
                 const rev = meta.content_rev ?? 0;
+                if (loading) {
+                    pendingRevRef.current = rev;
+                    return;
+                }
+                pendingRevRef.current = null;
                 if (rev === loadedRev) return;
                 // Öğretmen yazarken sürüm saniyede bir artar; ilk açılış
                 // hemen, sonraki güncellemeler kısa bir beklemeyle yüklenir.
@@ -122,7 +128,10 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
                 if (timer) window.clearTimeout(timer);
                 timer = window.setTimeout(() => {
                     timer = null;
-                    if (loading) return;
+                    if (loading) {
+                        pendingRevRef.current = rev;
+                        return;
+                    }
                     // Canlı işlem akışı sürerken ekran zaten güncel; ağır
                     // sayfa verisi akış susunca indirilir.
                     if (Date.now() - lastOpAtRef.current < 20000) {
@@ -143,7 +152,7 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
             const rev = pendingRevRef.current;
             if (rev === null || loading || Date.now() - lastOpAtRef.current < 20000) return;
             pendingRevRef.current = null;
-            void refresh(rev);
+            if (rev !== loadedRev) void refresh(rev);
         }, 5000);
 
         return () => {
@@ -186,6 +195,34 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
+    // Öğrenci de öğretmenle aynı sayfayı görsün: kağıt ölçüsü varsa desen ve
+    // yaprak aynı kutuya oturur.
+    const pdfBox = notebook?.pdf_id ? notebook.pdf_box ?? null : null;
+    const pageBox = pdfBox ?? (notebook ? pageDims(notebook.page_size) : null);
+    const canGoPrev = pageInfo.current > 0;
+    const canGoNext = pageInfo.current < pageInfo.total - 1;
+    const isStackedPdf = Boolean(notebook?.pdf_id && pageBox && pageInfo.total > 1);
+
+    const visibleStackedPageIndexes = React.useMemo(() => {
+        if (!isStackedPdf || !pageBox) return [pageInfo.current];
+        const stride = verticalPageStride(pageBox);
+        if (stride <= 0) return [pageInfo.current];
+        const bufferScreenPx = Math.max(600, canvasSize.h * 0.9);
+        const minWorldY = (-view.ty - bufferScreenPx) / view.scale;
+        const maxWorldY = (canvasSize.h - view.ty + bufferScreenPx) / view.scale;
+        const startIdx = Math.max(0, Math.floor(minWorldY / stride));
+        const endIdx = Math.min(pageInfo.total - 1, Math.ceil(maxWorldY / stride));
+        const list: number[] = [];
+        for (let i = startIdx; i <= endIdx; i++) {
+            list.push(i);
+        }
+        if (!list.includes(pageInfo.current)) {
+            list.push(pageInfo.current);
+            list.sort((a, b) => a - b);
+        }
+        return list;
+    }, [isStackedPdf, pageBox, pageInfo, canvasSize.h, view.ty, view.scale]);
+
     if (error) {
         return (
             <div className="min-h-[100svh] flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
@@ -208,14 +245,6 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
 
     const bgColor = notebook.bg_color || '#ffffff';
     const paper = notebook.paper || 'grid';
-    // Öğrenci de öğretmenle aynı sayfayı görsün: kağıt ölçüsü varsa desen ve
-    // yaprak aynı kutuya oturur.
-    const pdfBox = notebook.pdf_id ? notebook.pdf_box ?? null : null;
-    const pageBox = pdfBox ?? pageDims(notebook.page_size);
-    const canGoPrev = pageInfo.current > 0;
-    const canGoNext = pageInfo.current < pageInfo.total - 1;
-    const isStackedPdf = Boolean(notebook.pdf_id && pageBox && pageInfo.total > 1);
-
     const resolveMappedPdfPage = (pIdx: number): number | null => {
         if (!notebook.pdf_id) return null;
         if (Array.isArray(notebook.pdf_page_map) && notebook.pdf_page_map.length > 0) {
@@ -225,26 +254,6 @@ export function NotebookViewer({ notebookId }: NotebookViewerProps) {
     };
 
     const currentMappedPdfPage = resolveMappedPdfPage(pageInfo.current);
-
-    const visibleStackedPageIndexes = React.useMemo(() => {
-        if (!isStackedPdf || !pageBox) return [pageInfo.current];
-        const stride = verticalPageStride(pageBox);
-        if (stride <= 0) return [pageInfo.current];
-        const bufferScreenPx = Math.max(600, canvasSize.h * 0.9);
-        const minWorldY = (-view.ty - bufferScreenPx) / view.scale;
-        const maxWorldY = (canvasSize.h - view.ty + bufferScreenPx) / view.scale;
-        const startIdx = Math.max(0, Math.floor(minWorldY / stride));
-        const endIdx = Math.min(pageInfo.total - 1, Math.ceil(maxWorldY / stride));
-        const list: number[] = [];
-        for (let i = startIdx; i <= endIdx; i++) {
-            list.push(i);
-        }
-        if (!list.includes(pageInfo.current)) {
-            list.push(pageInfo.current);
-            list.sort((a, b) => a - b);
-        }
-        return list;
-    }, [isStackedPdf, pageBox, pageInfo.current, pageInfo.total, canvasSize.h, view.ty, view.scale]);
 
     return (
         <div ref={stageRef} className="h-[100dvh] flex flex-col bg-background">

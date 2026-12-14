@@ -159,7 +159,7 @@ export function renderAtom3D(k: Ctx) {
     }
 }
 
-export const ATOM_3D_CONTROLS = (r: Rect, o: MathObject): SimControl[] => [
+export const ATOM_3D_CONTROLS = (r: Rect, _o: MathObject): SimControl[] => [
     {
         id: 'rotate',
         type: 'drag',

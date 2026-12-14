@@ -23,6 +23,18 @@ import { isChessLink, isStudentLink, getSession, SESSION_CHANGED_EVENT, SESSION_
 import type { MainView, ClassRoom } from './types';
 
 export default function AppShell() {
+    if (new URLSearchParams(location.search).get('view') === 'ogrenci') return <StudentWorkspace />;
+
+    // Öğrenciye gönderilen bağlantılar atölye ekranını atlar.
+    if (isStudentLink()) return <App />;
+
+    // Canlı Satranç kendi başına bir sayfadır.
+    if (isChessLink()) return <ChessArena />;
+
+    return <Workshop />;
+}
+
+function Workshop() {
     const [section, setSection] = useState<Section>(sectionFromLocation);
     const [previewClass, setPreviewClass] = useState<ClassRoom | null>(null);
     const [session, setSession] = useState(getSession);
@@ -59,14 +71,6 @@ export default function AppShell() {
         const target = findModuleByView(view);
         if (target) goToSection(target.id);
     }, []);
-
-    if (new URLSearchParams(location.search).get('view') === 'ogrenci') return <StudentWorkspace />;
-
-    // Öğrenciye gönderilen bağlantılar atölye ekranını atlar.
-    if (isStudentLink()) return <App />;
-
-    // Canlı Satranç kendi başına bir sayfadır.
-    if (isChessLink()) return <ChessArena />;
 
     if (session?.role === 'student') return <StudentWorkspace />;
 

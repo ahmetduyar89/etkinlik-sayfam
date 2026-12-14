@@ -33,8 +33,7 @@ import { MathFormulaTool } from '../tools/MathFormulaTool';
 import { SpotlightOverlay } from '../tools/SpotlightOverlay';
 import { OverlayTimer } from '../tools/OverlayTimer';
 import { PageNav } from '../tools/PageNav';
-import { usePrompt } from '../common/PromptDialog';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import { useSurfaceTint } from '../../utils/surfaceTint';
 import type {
     Activity,
@@ -122,7 +121,6 @@ export function ActivityPreviewModal({
     const stageRef = React.useRef<HTMLDivElement>(null);
     const canvasRef = React.useRef<DrawingCanvasHandle>(null);
     const [drawHistory, setDrawHistory] = React.useState({ canUndo: false, canRedo: false });
-    const prompt = usePrompt();
     const toast = useToast();
 
     // Tam ekran koyu yüzey: kurulu uygulamada saat/pil şeridi de aynı renge

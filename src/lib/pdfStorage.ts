@@ -1,3 +1,4 @@
+import type { PdfDocument, PdfLibrary } from '../types/pdf';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { storage } from './firebase';
 
@@ -91,12 +92,13 @@ export async function getRecentPdfsFromDB(): Promise<Array<{ id: string; name: s
             const store = tx.objectStore(DB_STORE);
             const req = store.getAll();
             req.onsuccess = () => {
-                const list = (req.result || []).map((item: any) => ({
+                const entries: { id: string; name: string; updatedAt?: number }[] = req.result || [];
+                const list = entries.map(item => ({
                     id: item.id,
                     name: item.name,
                     updatedAt: item.updatedAt || 0,
                 }));
-                list.sort((a: any, b: any) => b.updatedAt - a.updatedAt);
+                list.sort((a, b) => b.updatedAt - a.updatedAt);
                 resolve(list);
             };
             req.onerror = () => resolve([]);
@@ -108,21 +110,21 @@ export async function getRecentPdfsFromDB(): Promise<Array<{ id: string; name: s
 
 // ── Mozilla PDF.js Yükleyici & Doküman Yönetimi ─────────────────
 
-let pdfjsLoadingPromise: Promise<any> | null = null;
+let pdfjsLoadingPromise: Promise<PdfLibrary> | null = null;
 
-export function ensurePdfjsLoaded(): Promise<any> {
+export function ensurePdfjsLoaded(): Promise<PdfLibrary> {
     if (typeof window === 'undefined') return Promise.reject(new Error('Window yok'));
-    if ((window as any).pdfjsLib) {
-        return Promise.resolve((window as any).pdfjsLib);
+    if (window.pdfjsLib) {
+        return Promise.resolve(window.pdfjsLib);
     }
     if (pdfjsLoadingPromise) return pdfjsLoadingPromise;
 
-    pdfjsLoadingPromise = new Promise((resolve, reject) => {
+    pdfjsLoadingPromise = new Promise<PdfLibrary>((resolve, reject) => {
         const script = document.createElement('script');
         script.src = PDFJS_CDN;
         script.async = true;
         script.onload = () => {
-            const lib = (window as any).pdfjsLib;
+            const lib = window.pdfjsLib;
             if (lib) {
                 lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
                 resolve(lib);
@@ -132,6 +134,9 @@ export function ensurePdfjsLoaded(): Promise<any> {
         };
         script.onerror = () => reject(new Error('PDF.js yüklenemedi'));
         document.head.appendChild(script);
+    }).catch(error => {
+        pdfjsLoadingPromise = null;
+        throw error;
     });
 
     return pdfjsLoadingPromise;
@@ -200,11 +205,11 @@ export async function uploadPdfToCloud(
 
         const url = await getDownloadURL(storageRef);
         return { url, path: storagePath, size };
-    } catch (err: any) {
+    } catch (err) {
         console.warn('PDF Firebase Storage yükleme uyarısı:', err);
-        const detail = err?.code === 'storage/unauthorized'
+        const detail = err && typeof err === 'object' && 'code' in err && err.code === 'storage/unauthorized'
             ? 'Yükleme izni alınamadı. Öğretmen hesabınızla yeniden giriş yapın.'
-            : err?.message || 'Bağlantınızı kontrol edip tekrar deneyin.';
+            : err instanceof Error && err.message ? err.message : 'Bağlantınızı kontrol edip tekrar deneyin.';
         throw new Error('PDF buluta kaydedilemedi; diğer cihazlarda henüz açılamaz. ' + detail);
     }
 }
@@ -246,7 +251,7 @@ export async function fetchAndCachePdf(
         const chunks: Uint8Array[] = [];
         let receivedBytes = 0;
 
-        while (true) {
+        for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
             if (value) {
@@ -285,14 +290,14 @@ export async function fetchAndCachePdf(
     return buffer;
 }
 
-const docCache = new Map<string, Promise<any>>();
+const docCache = new Map<string, Promise<PdfDocument>>();
 
 export async function getPdfDocument(
     id: string,
     data?: ArrayBuffer,
     fallbackUrl?: string,
     onProgress?: (ratio: number) => void
-): Promise<any> {
+): Promise<PdfDocument> {
     if (docCache.has(id)) {
         return docCache.get(id)!;
     }

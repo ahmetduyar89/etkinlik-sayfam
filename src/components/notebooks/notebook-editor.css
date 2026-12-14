@@ -40,3 +40,12 @@
 .nb-menu-title{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#64748b;margin-bottom:10px}.nb-menu-title input{min-width:0;min-height:44px;padding:8px;border:1px solid #dce4fa;border-radius:8px;background:#f8faff;color:#26354b;font-size:13px}.nb-menu-lesson{margin:8px 0}.nb-menu-lesson>div{flex-wrap:wrap}.nb-menu-lesson button{min-height:44px}.notebook-editor .nb-menu-panel .responsive-popover{position:relative!important;inset:auto!important;transform:none!important;width:100%!important;margin-top:8px;max-height:50dvh}.notebook-editor .nb-menu-panel .nb-file-actions:has(.responsive-popover){flex-direction:column}.notebook-editor .nb-menu-paper>div>button span{display:inline}
 
 .nb-inline-pages{display:flex;align-items:center;gap:0}.nb-inline-pages .nb-icon{width:36px;height:44px}@media(max-width:1100px){.notebook-editor .nb-document-identity{flex-basis:100px}.notebook-editor .nb-title{width:54px}}@media(max-width:700px){.notebook-editor .nb-document-identity{flex-basis:44px}.nb-inline-pages{display:none}}
+@media(max-width:900px){.notebook-editor .nb-document-actions>.nb-page-overview{display:none}}
+@media(hover:none),(pointer:coarse){
+ .notebook-editor .nb-thumb-mark{opacity:1;width:32px;height:32px}
+ .notebook-editor .nb-thumb-tools{display:none}
+ .notebook-editor .nb-thumb-current>.nb-thumb-tools{display:flex;opacity:1;pointer-events:auto;position:static;margin-top:4px;gap:4px}
+ .notebook-editor .nb-thumb-tools>div{justify-content:center;gap:5px}
+ .notebook-editor .nb-thumb-tools button{width:40px;height:36px;border-radius:8px}
+ .notebook-editor .nb-thumb-tools svg{width:16px;height:16px}
+}

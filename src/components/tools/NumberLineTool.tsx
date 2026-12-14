@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, useDragControls } from 'framer-motion';
-import { X, Move, RotateCcw, Plus, Minus } from 'lucide-react';
+import { X, Move, RotateCcw } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 interface NumberLineToolProps {

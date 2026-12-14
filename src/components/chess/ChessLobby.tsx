@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, LogIn, Loader2, Plus, Users } from 'lucide-react';
 import { ChessPiece } from './ChessPiece';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import { cn } from '../../utils/cn';
 import type { PieceColor } from '../../lib/chess/engine/Chess';
 import {

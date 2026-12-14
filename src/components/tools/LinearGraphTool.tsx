@@ -10,10 +10,6 @@ import {
     Minimize2,
     Camera,
     TrendingUp,
-    Sparkles,
-    Sliders,
-    Layers,
-    Info,
     RotateCcw,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
@@ -46,7 +42,6 @@ export function LinearGraphTool({ onClose, onInsertImage }: LinearGraphToolProps
     // Koordinat eksenlerini kestiği noktalar
     // y = 0 -> x = -n / m
     const xIntercept1 = m1 !== 0 ? Math.round((-n1 / m1) * 100) / 100 : null;
-    const yIntercept1 = n1;
 
     // Eğim açısı (derece)
     const slopeAngleDeg1 = Math.round((Math.atan(m1) * (180 / Math.PI)) * 10) / 10;
@@ -267,7 +262,7 @@ export function LinearGraphTool({ onClose, onInsertImage }: LinearGraphToolProps
                 ctx.fillText(`Kesişim (${intersectX}, ${intersectY})`, pInt.sx + 10, pInt.sy - 8);
             }
         }
-    }, [m1, n1, showLine2, m2, n2, showSlopeTriangle, showIntercepts, xIntercept1]);
+    }, [m1, n1, showLine2, m2, n2, showSlopeTriangle, showIntercepts, xIntercept1, intersectX, intersectY]);
 
     // Tahtaya aktar / damgala
     const handleInsertToCanvas = () => {

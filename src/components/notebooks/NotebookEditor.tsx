@@ -1,3 +1,4 @@
+import type { PdfDocument } from '../../types/pdf';
 // src/components/notebooks/NotebookEditor.tsx
 // Tam ekran defter / beyaz tahta editörü.
 // Belge başlığı ve yazma araçları tek satırı paylaşır; odak modunda kenara taşınır. İçerik Firestore'a
@@ -51,9 +52,9 @@ import { TextBoxLayer } from '../tools/TextBoxLayer';
 import { PDFWorkspaceSearchModal } from '../pdf/PDFWorkspaceSearchModal';
 import { PDFOutlineModal } from '../pdf/PDFOutlineModal';
 import { PDFDebugOverlay } from '../pdf/PDFDebugOverlay';
-import { usePrompt } from '../common/PromptDialog';
-import { useToast } from '../common/ToastProvider';
-import { useConfirm } from '../common/ConfirmDialog';
+import { usePrompt } from '../common/usePrompt';
+import { useToast } from '../common/useToast';
+import { useConfirm } from '../common/useConfirm';
 import { cn } from '../../utils/cn';
 import { BG_COLORS } from '../../constants/drawing';
 import { PAPER_STYLES, paperBackground } from './paper';
@@ -64,6 +65,7 @@ import {
     verticalPageOffsetY,
     verticalPageStride,
 } from '../../constants/pageSizes';
+import { pageMetadataAfterEdit } from './pageOrder';
 import { PageThumbnails } from './PageThumbnails';
 import { importImageFile } from '../drawing/imageStore';
 import { measurePages } from './pageCodec';
@@ -215,16 +217,19 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
     const [config, setConfig] = React.useState<DrawConfig>(() => {
         let savedPenType: DrawConfig['penType'] = 'ballpoint';
         let savedWidth = 0.5 * 96 / 25.4;
+        let savedColor = '#182230';
         try {
             const pt = localStorage.getItem('notebook_pen_type');
             if (pt === 'ballpoint' || pt === 'fountain' || pt === 'brush') savedPenType = pt;
             const pw = localStorage.getItem('notebook_pen_width');
-            if (pw) savedWidth = parseFloat(pw) || 4;
+            if (pw && Number(pw) >= .1 * 96 / 25.4 && Number(pw) <= 5 * 96 / 25.4) savedWidth = Number(pw);
+            const color = localStorage.getItem('notebook_pen_color');
+            if (color && /^#[0-9a-f]{6}$/i.test(color)) savedColor = color;
         } catch {}
 
         return {
             tool: 'pencil',
-            color: '#000000',
+            color: savedColor,
             width: savedWidth,
             fillEnabled: false,
             stampIcon: '⭐',
@@ -241,10 +246,12 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
 
     React.useEffect(() => {
         try {
+            if (config.tool !== 'pencil') return;
+            localStorage.setItem('notebook_pen_color', config.color);
             if (config.penType) localStorage.setItem('notebook_pen_type', config.penType);
             if (config.width) localStorage.setItem('notebook_pen_width', String(config.width));
         } catch {}
-    }, [config.penType, config.width]);
+    }, [config.tool, config.color, config.penType, config.width]);
 
     const [hideHeader, setHideHeader] = React.useState(false);
     const [dockSide, setDockSide] = React.useState<'left' | 'right'>(() => {
@@ -301,7 +308,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
     const [isExporting, setIsExporting] = React.useState(false);
     const [exportProgress, setExportProgress] = React.useState('');
 
-    const [pdfDocInstance, setPdfDocInstance] = React.useState<any>(null);
+    const [pdfDocInstance, setPdfDocInstance] = React.useState<PdfDocument | null>(null);
     const [isPdfMissing, setIsPdfMissing] = React.useState(false);
     const [showSearchModal, setShowSearchModal] = React.useState(false);
     const [showOutlineModal, setShowOutlineModal] = React.useState(false);
@@ -322,7 +329,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             await onMetaChangeRef.current({ pdf_url: url, pdf_storage_path: path, pdf_size: size });
             if (!cancelled) toast.success('PDF bulut ile eşitlendi, tüm cihazlarınızda hazır.');
         })().catch((err) => {
-            if (!cancelled) toast.error(err?.message || 'PDF eşitlenemedi. Defteri yeniden açıp tekrar deneyin.');
+            if (!cancelled) toast.error(err instanceof Error && err.message ? err.message : 'PDF eşitlenemedi. Defteri yeniden açıp tekrar deneyin.');
         });
         return () => { cancelled = true; };
     }, [notebook.pdf_id, notebook.pdf_url, notebook.pdf_size, notebook.pdf_name, toast]);
@@ -399,23 +406,35 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             }
             setInitialStrokes(pages.map((p) => p.strokes));
             setBoxesByPage(pages.map((p) => p.boxes));
-            setPageInfo({ current: 0, total: pages.length });
+            let resume = 0;
+            try {
+                const index = Number(localStorage.getItem('notebook_page:' + notebook.id));
+                if (Number.isInteger(index)) resume = Math.max(0, Math.min(index, pages.length - 1));
+            } catch { /* optional storage */ }
+            resumePage.current = resume;
+            setPageInfo({ current: resume, total: pages.length });
             setIsLoading(false);
-            // Sayfa ölçüsü tanımlıysa defter açılırken sayfanın tamamı
-            // görünsün; yakınlaştırma yine serbesttir. PDF bağlı defterlerde
-            // ölçü PDF'ten gelir; kutusu olmayan eski defterlerde görünüme
-            // hiç dokunulmaz (eskiden olduğu gibi açılır).
-            const openBox = notebook.pdf_id
-                ? notebook.pdf_box ?? null
-                : pageDims(notebook.page_size);
-            window.setTimeout(() => {
-                if (openBox) canvasRef.current?.fitPage();
-            }, 80);
         })();
         return () => {
             alive = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [notebook.id]);
+
+    const resumePage = React.useRef<number | null>(null);
+    // DrawingCanvas sizes its backing store in its mount effect before we fit the page.
+    React.useEffect(() => {
+        if (isLoading || !canvasRef.current || resumePage.current === null) return;
+        const index = resumePage.current;
+        resumePage.current = null;
+        if (notebook.pdf_id ? notebook.pdf_box : pageDims(notebook.page_size)) canvasRef.current.fitPage();
+        if (index) canvasRef.current.goToPage(index);
+    }, [isLoading, notebook.pdf_id, notebook.pdf_box, notebook.page_size]);
+
+    const onPageChange = React.useCallback((current: number, total: number) => {
+        setPageInfo(prev => prev.current === current && prev.total === total ? prev : { current, total });
+        if (resumePage.current !== null || saveBlockRef.current === 'load') return;
+        try { localStorage.setItem('notebook_page:' + notebook.id, String(current)); } catch { /* optional storage */ }
     }, [notebook.id]);
 
     // ── Kaydetme ─────────────────────────────────────────────────────
@@ -1054,6 +1073,12 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
         scheduleSave();
     };
 
+    const updatePageOrder = (edit: Parameters<typeof pageMetadataAfterEdit>[3]) => {
+        const patch = pageMetadataAfterEdit(notebook, pageInfo.total,
+            notebook.pdf_id ? getEffectivePdfPageMap(pageInfo.total) : null, edit);
+        if (Object.keys(patch).length) onMetaChange(patch);
+    };
+
     const handleAddPage = () => {
         if (notebook.pdf_id) {
             const nextMap = [...getEffectivePdfPageMap(pageInfo.total), null];
@@ -1072,11 +1097,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
      */
     const handleInsertBlankPageAfter = (index = pageInfo.current) => {
         const insertAt = Math.max(0, Math.min(pageInfo.total, index + 1));
-        if (notebook.pdf_id) {
-            const nextMap = [...getEffectivePdfPageMap(pageInfo.total)];
-            nextMap.splice(insertAt, 0, null);
-            onMetaChange({ pdf_page_map: nextMap, page_count: nextMap.length });
-        }
+        updatePageOrder({ kind: 'insert', index: insertAt });
         setBoxesByPage((prev) => {
             const next = [...prev];
             while (next.length < pageInfo.total) next.push([]);
@@ -1101,11 +1122,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             variant: 'danger',
         });
         if (!ok) return;
-        if (notebook.pdf_id && pageInfo.total > 1) {
-            const nextMap = [...getEffectivePdfPageMap(pageInfo.total)];
-            nextMap.splice(index, 1);
-            onMetaChange({ pdf_page_map: nextMap, page_count: nextMap.length });
-        }
+        if (pageInfo.total > 1) updatePageOrder({ kind: 'delete', index });
         canvasRef.current?.goToPage(index);
         setBoxesByPage((prev) => {
             if (prev.length <= 1) return [[]];
@@ -1119,12 +1136,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
     };
 
     const handleDuplicatePage = (index: number) => {
-        if (notebook.pdf_id) {
-            const nextMap = [...getEffectivePdfPageMap(pageInfo.total)];
-            const sourcePdfPage = nextMap[index] ?? null;
-            nextMap.splice(index + 1, 0, sourcePdfPage);
-            onMetaChange({ pdf_page_map: nextMap, page_count: nextMap.length });
-        }
+        updatePageOrder({ kind: 'duplicate', index });
         canvasRef.current?.goToPage(index);
         setBoxesByPage((prev) => {
             const next = [...prev];
@@ -1142,12 +1154,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
 
     const handleMovePage = (from: number, to: number) => {
         if (to < 0 || to >= pageInfo.total || from === to) return;
-        if (notebook.pdf_id) {
-            const nextMap = [...getEffectivePdfPageMap(pageInfo.total)];
-            const [movedPdfPage] = nextMap.splice(from, 1);
-            nextMap.splice(to, 0, movedPdfPage ?? null);
-            onMetaChange({ pdf_page_map: nextMap });
-        }
+        updatePageOrder({ kind: 'move', from, to });
         setBoxesByPage((prev) => {
             const next = [...prev];
             while (next.length < pageInfo.total) next.push([]);
@@ -1225,8 +1232,8 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
 
             window.setTimeout(() => canvasRef.current?.fitPage(), 80);
             toast.success(`"${file.name}" deftere bağlandı ve buluta kaydedildi (${numPages} sayfa).`);
-        } catch (err: any) {
-            toast.error('PDF eklenemedi: ' + (err?.message || 'Hata'));
+        } catch (err) {
+            toast.error('PDF eklenemedi: ' + (err instanceof Error && err.message ? err.message : 'Hata'));
         }
     };
 
@@ -1258,7 +1265,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             setExportProgress(allPages ? 'Sayfalar taranıyor…' : 'Sayfa hazırlanıyor…');
             setShowExportMenu(false);
 
-            let pdfDoc: any = null;
+            let pdfDoc: PdfDocument | null = null;
             if (notebook.pdf_id) {
                 try {
                     pdfDoc = await getPdfDocument(notebook.pdf_id, undefined, notebook.pdf_url);
@@ -1355,9 +1362,9 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                     ? `Defter ${renderedPages.length} sayfa olarak PDF indirildi.`
                     : `Sayfa ${pageInfo.current + 1} PDF olarak indirildi.`
             );
-        } catch (err: any) {
+        } catch (err) {
             console.error('PDF dışa aktarım hatası:', err);
-            toast.error('PDF oluşturulamadı: ' + (err?.message || 'Bilinmeyen hata'));
+            toast.error('PDF oluşturulamadı: ' + (err instanceof Error && err.message ? err.message : 'Bilinmeyen hata'));
         } finally {
             setIsExporting(false);
         }
@@ -1367,8 +1374,8 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
         try {
             canvasRef.current?.screenshot(true, bgColor, paper, pdfCanvasRef.current);
             toast.success('Sayfa görseli (PNG) indirildi.');
-        } catch (err: any) {
-            toast.error('Görsel kaydedilemedi: ' + (err?.message || 'Hata'));
+        } catch (err) {
+            toast.error('Görsel kaydedilemedi: ' + (err instanceof Error && err.message ? err.message : 'Hata'));
         } finally {
             setShowExportMenu(false);
         }
@@ -1386,8 +1393,8 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             if (c) {
                 printCanvases([c]);
             }
-        } catch (err: any) {
-            toast.error('Yazdırma başlatılamadı: ' + (err?.message || 'Hata'));
+        } catch (err) {
+            toast.error('Yazdırma başlatılamadı: ' + (err instanceof Error && err.message ? err.message : 'Hata'));
         } finally {
             setShowExportMenu(false);
         }
@@ -1443,7 +1450,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             list.sort((a, b) => a - b);
         }
         return list;
-    }, [isStackedPdf, pageBox, pageInfo.current, pageInfo.total, canvasSize.h, view.ty, view.scale]);
+    }, [isStackedPdf, pageBox, pageInfo, canvasSize.h, view.ty, view.scale]);
 
     const changePaper = (next: PaperStyle) => {
         setPaper(next);
@@ -1915,6 +1922,9 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             </div>
             {renderDrawingToolbar()}
             <div className="nb-document-actions">
+                <button type="button" className={`nb-icon nb-page-overview ${showPages ? 'is-active' : ''}`}
+                    onClick={() => {setShowPages(v => !v);setEditorMenu(null);}}
+                    title="Sayfa önizlemeleri" aria-label="Sayfa önizlemeleri" aria-pressed={showPages}><Layers size={18}/></button>
                 <button type="button" className="nb-icon nb-focus-toggle" onClick={() => {setHideHeader(true);setEditorMenu(null);setShowPages(false);}} title="Odak modu" aria-label="Odak modunu aç"><Maximize2 size={18}/></button>
                 <div className="nb-inline-pages" role="group" aria-label="Hızlı sayfa geçişi">
                     <button type="button" className="nb-icon" onClick={() => canvasRef.current?.prevPage()} disabled={pageInfo.current === 0} aria-label="Önceki sayfa"><ChevronLeft size={16}/></button>
@@ -1934,7 +1944,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                         <hr/>
                         <button type="button" className="nb-menu-item" onClick={() => {handleInsertBlankPageAfter(pageInfo.current);setEditorMenu(null);}}><Plus size={16}/> Arkasına boş çalışma sayfası ekle</button>
                         <button type="button" className="nb-menu-item" onClick={() => handleToggleBookmark(pageInfo.current + 1)}><Bookmark size={16}/> {notebook.pdf_bookmarks?.includes(pageInfo.current + 1) ? 'Yer imini kaldır' : 'Sayfayı yer imlerine ekle'}</button>
-                        <button type="button" className="nb-menu-item" onClick={handleRotateCurrentPage}><RotateCw size={16}/> Sayfayı döndür</button>
+                        {currentMappedPdfPage && <button type="button" className="nb-menu-item" onClick={handleRotateCurrentPage}><RotateCw size={16}/> Sayfayı döndür</button>}
                         {notebook.pdf_id && <>
                             <button type="button" className="nb-menu-item" onClick={() => {setShowSearchModal(true);setEditorMenu(null);}}><Search size={16}/> PDF içinde ara</button>
                             <button type="button" className="nb-menu-item" onClick={() => {setShowOutlineModal(true);setEditorMenu(null);}}><ListTree size={16}/> PDF bölümleri</button>
@@ -2137,7 +2147,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                             onHistoryChange={(canUndo, canRedo) =>
                                 setHistory({ canUndo, canRedo })
                             }
-                            onPageChange={(current, total) => setPageInfo({ current, total })}
+                            onPageChange={onPageChange}
                             panMode="viewport"
                             pageBox={pageBox}
                             verticalScroll={isStackedPdf}

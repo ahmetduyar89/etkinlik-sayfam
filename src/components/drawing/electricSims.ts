@@ -729,7 +729,7 @@ export const circuitLabRender: Renderer = (k) => {
     line(k, rightX, botY, rightX, topY, 2);
 
     // Lambayı ve ışımasını çizen yardımcı
-    const drawBulb = (bx: number, by: number, name: string, power: number, voltage: number, current: number) => {
+    const drawBulb = (bx: number, by: number, name: string, power: number, voltage: number, _current: number) => {
         const on = power > 0.1;
         const glowR = on ? Math.min(fs * 2.6, fs * 1.2 + Math.sqrt(power) * fs * 0.35) : 0;
 

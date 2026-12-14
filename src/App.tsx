@@ -11,14 +11,14 @@
 // ─────────────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Home, X } from 'lucide-react';
-import { useFirestore } from './lib/firebase';
+import { useFirestore, watchDocById } from './lib/firebase';
 import { useDebounce } from './hooks/useDebounce';
 import { useFullscreen } from './hooks/useFullscreen';
 import { useRecentActivities } from './hooks/useRecentActivities';
 import { Navbar, type MainView } from './components/common/Navbar';
 import { Modal } from './components/common/Modal';
-import { useToast } from './components/common/ToastProvider';
-import { useConfirm } from './components/common/ConfirmDialog';
+import { useToast } from './components/common/useToast';
+import { useConfirm } from './components/common/useConfirm';
 import { ActivityCard } from './components/activities/ActivityCard';
 import { ActivityQrModal } from './components/activities/ActivityQrModal';
 import { ResultsModal } from './components/activities/ResultsModal';
@@ -353,11 +353,42 @@ interface AppProps {
 
 export default function App({ onExitToPortal, view: viewProp, onViewChange }: AppProps = {}) {
     const params = new URLSearchParams(window.location.search);
-    const isStudentView = params.get('view') === 'student' && !!params.get('id');
-    const studentId = params.get('id');
-    // Öğrenciye gönderilen defter bağlantısı: salt-okunur görüntüleyici.
-    const sharedNotebookId = params.get('view') === 'notebook' ? params.get('id') : null;
+    const id = params.get('id');
+    if (id && ['student', 'notebook'].includes(params.get('view') || '')) {
+        if (id.includes('/') || !id.trim()) return <SharedContentError />;
+        return params.get('view') === 'notebook'
+            ? <NotebookViewer notebookId={id} />
+            : <SharedActivity key={id} id={id} />;
+    }
+    return <Library onExitToPortal={onExitToPortal} view={viewProp} onViewChange={onViewChange} />;
+}
 
+function SharedContentError({ failed = false }: { failed?: boolean }) {
+    return <main className="flex min-h-[100svh] flex-col items-center justify-center gap-4 bg-slate-50 p-6 text-center text-slate-800">
+        <h1 role="alert" className="text-xl font-bold">{failed ? 'İçerik yüklenemedi' : 'İçerik bulunamadı'}</h1>
+        <p>{failed ? 'Bağlantınızı kontrol edip tekrar deneyin.' : 'Bağlantı hatalı olabilir veya içerik kaldırılmış olabilir.'}</p>
+        <button className="rounded-xl bg-indigo-600 px-5 py-3 text-white" onClick={() => location.reload()}>Tekrar dene</button>
+        <a className="font-semibold text-indigo-700" href="/?view=ogrenci">Çalışmalarıma dön</a>
+    </main>;
+}
+
+function SharedActivity({ id }: { id: string }) {
+    const [activity, setActivity] = useState<Activity | null>();
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        const fallback = [...MOCK_ACTIVITIES, DNA_GENETICS_ACTIVITY, GUNES_SISTEMI_ACTIVITY,
+            NASA_SOLAR_ACTIVITY, NASA_EARTH_ACTIVITY, NASA_ISS_ACTIVITY, NASA_ASTEROIDS_ACTIVITY,
+            NASA_EXO_ACTIVITY, STARS_100K_ACTIVITY, EARTH_NULLSCHOOL_ACTIVITY, SIZE_OF_SPACE_ACTIVITY,
+            MATHIGON_POLYPAD_ACTIVITY, NEAL_DEEP_SEA_ACTIVITY, AKIL_OYUNLARI_ACTIVITY].find(item => item.id === id);
+        return watchDocById<Activity>('activities', id, data => setActivity(data ?? fallback ?? null),
+            () => fallback ? setActivity(fallback) : setFailed(true));
+    }, [id]);
+    if (failed || activity === null) return <SharedContentError failed={failed} />;
+    if (!activity) return <p role="status" className="p-8 text-center">Yükleniyor…</p>;
+    return <StudentPortal act={activity} />;
+}
+
+function Library({ onExitToPortal, view: viewProp, onViewChange }: AppProps) {
     // Bölüm kabuktan geliyorsa onu izleriz; gelmiyorsa kendi state'imizi kullanırız.
     const [ownView, setOwnView] = useState<MainView>('content');
     const mainView = viewProp ?? ownView;
@@ -455,7 +486,7 @@ export default function App({ onExitToPortal, view: viewProp, onViewChange }: Ap
             setIsLoading(false);
         });
         return () => unsub();
-    }, []);
+    }, [activitiesHandler]);
 
     useEffect(() => {
         const unsub = unitsHandler.sync((data) => {
@@ -487,7 +518,7 @@ export default function App({ onExitToPortal, view: viewProp, onViewChange }: Ap
             setUnits(list);
         });
         return () => unsub();
-    }, []);
+    }, [unitsHandler]);
 
     useEffect(() => {
         const unsub = foldersHandler.sync((data) => {
@@ -500,7 +531,7 @@ export default function App({ onExitToPortal, view: viewProp, onViewChange }: Ap
             setFolders(list);
         });
         return () => unsub();
-    }, []);
+    }, [foldersHandler]);
 
     useEffect(() => {
         try { localStorage.setItem(LESSON_MODE_KEY, isLessonMode ? '1' : '0'); } catch { /* yoksay */ }
@@ -774,21 +805,6 @@ export default function App({ onExitToPortal, view: viewProp, onViewChange }: Ap
         : selectedCategory ? selectedCategory
         : selectedTag ? `#${selectedTag}`
         : 'Tüm İçerikler';
-
-    // ── Paylaşılan defter (öğrenci) ───────────────────────────────────
-    if (sharedNotebookId) return <NotebookViewer notebookId={sharedNotebookId} />;
-
-    // ── Öğrenci görünümü ──────────────────────────────────────────────
-    if (isStudentView) {
-        if (isLoading) return (
-            <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background">
-                <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                <p className="text-on-surface-variant font-bold uppercase tracking-widest text-xs">Yükleniyor…</p>
-            </div>
-        );
-        const activity = activities.find((a) => a.id === studentId);
-        if (activity) return <StudentPortal act={activity} />;
-    }
 
     const currentPreview = previewId ? activities.find((a) => a.id === previewId) ?? null : null;
     const qrActivity = qrActivityId ? activities.find((a) => a.id === qrActivityId) ?? null : null;

@@ -665,8 +665,6 @@ export const sineCosineRender: Renderer = (k: Ctx) => {
 
     // Sinüs değerleri ve Çevrel Çap (2R)
     const sinA = Math.sin(angA);
-    const sinB = Math.sin(angB);
-    const sinC = Math.sin(angC);
     const R = sinA > 0.05 ? a / (2 * sinA) : 0;
     const diameter2R = 2 * R;
 

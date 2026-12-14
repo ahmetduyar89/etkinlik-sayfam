@@ -1,14 +1,15 @@
+import type { PdfDocument } from '../../types/pdf';
 // src/components/pdf/PDFOutlineModal.tsx
 // PDF İçindekiler (Bölümler & Başlıklar) Gezinme Paneli.
 
 import React from 'react';
-import { Bookmark, ChevronRight, FileText, Loader2, X, ListTree } from 'lucide-react';
+import { Loader2, X, ListTree } from 'lucide-react';
 import { PDFOutlineManager, type PDFOutlineItem } from './PDFOutlineManager';
 
 interface PDFOutlineModalProps {
     open: boolean;
     onClose: () => void;
-    pdfDoc: any;
+    pdfDoc: PdfDocument | null;
     onJumpToPage: (pageNumber: number) => void;
     currentPage: number;
 }

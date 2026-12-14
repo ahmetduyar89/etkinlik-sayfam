@@ -99,6 +99,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
     const handleAdminSubmit = useCallback(
         async (e: React.FormEvent) => {
             e.preventDefault();
+            if (isLoading) return;
             setError(null);
 
             const trimmed = adminPassword.trim();
@@ -129,12 +130,13 @@ export function PasswordGate({ children }: PasswordGateProps) {
             saveSession({ role: 'admin', username: 'admin' });
             setIsUnlocked(true);
         },
-        [adminPassword, secureAdminEnabled]
+        [adminPassword, secureAdminEnabled, isLoading]
     );
 
     const handleClassSubmit = useCallback(
         async (e: React.FormEvent) => {
             e.preventDefault();
+            if (isLoading) return;
             setError(null);
 
             const u = classUsername.trim().toLowerCase();
@@ -158,12 +160,14 @@ export function PasswordGate({ children }: PasswordGateProps) {
                 setIsUnlocked(true);
             } catch (err: unknown) {
                 console.error('Giriş doğrulama hatası:', err);
-                setError('Giriş yapılırken bir sorun oluştu.');
+                const code = (err as { code?: string })?.code;
+                setError(code === 'functions/unauthenticated' ? 'Sınıf kullanıcı adı veya şifre hatalı.'
+                    : 'Sınıf girişi yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.');
             } finally {
                 setIsLoading(false);
             }
         },
-        [classUsername, classPassword]
+        [classUsername, classPassword, isLoading]
     );
 
     if (!authReady && !isStudentLink() && !isChessLink() && new URLSearchParams(location.search).get('view') !== 'ogrenci') {
@@ -203,7 +207,9 @@ export function PasswordGate({ children }: PasswordGateProps) {
                 <div className="w-full grid grid-cols-2 p-1 bg-slate-100/80 rounded-xl mb-5 text-[13px] font-semibold text-slate-600">
                     <button
                         type="button"
+                        disabled={isLoading}
                         onClick={() => {
+                            setShowPass(false);
                             setTab('admin');
                             setError(null);
                         }}
@@ -219,7 +225,9 @@ export function PasswordGate({ children }: PasswordGateProps) {
                     </button>
                     <button
                         type="button"
+                        disabled={isLoading}
                         onClick={() => {
+                            setShowPass(false);
                             setTab('class');
                             setError(null);
                         }}
@@ -239,7 +247,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
                 {tab === 'admin' && (
                     <form onSubmit={handleAdminSubmit} className="w-full flex flex-col gap-3">
                         <div>
-                            <label className="block text-[12px] font-semibold text-slate-600 mb-1.5 ml-1">
+                            <label htmlFor="admin-password" className="block text-[12px] font-semibold text-slate-600 mb-1.5 ml-1">
                                 Yönetici Şifresi
                             </label>
                             <div
@@ -252,8 +260,9 @@ export function PasswordGate({ children }: PasswordGateProps) {
                             >
                                 <Lock className="w-4 h-4 text-slate-400" />
                                 <input
+                                    id="admin-password"
+                                    autoComplete="current-password"
                                     type={showPass ? 'text' : 'password'}
-                                    inputMode="numeric"
                                     autoFocus
                                     value={adminPassword}
                                     onChange={(e) => {
@@ -265,6 +274,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
                                 />
                                 <button
                                     type="button"
+                                    aria-label={showPass ? 'Şifreyi gizle' : 'Şifreyi göster'}
                                     onClick={() => setShowPass((s) => !s)}
                                     className="p-1 text-slate-400 hover:text-indigo-600 transition-colors"
                                 >
@@ -274,15 +284,16 @@ export function PasswordGate({ children }: PasswordGateProps) {
                         </div>
 
                         {error && (
-                            <p className="text-[12px] font-semibold text-red-500 px-1">{error}</p>
+                            <p role="alert" className="text-[12px] font-semibold text-red-500 px-1">{error}</p>
                         )}
 
                         <button
                             type="submit"
+                            disabled={isLoading}
                             className="w-full mt-2 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white py-3 rounded-xl text-[14px] font-semibold shadow-[0_4px_14px_rgba(99,102,241,0.28)] flex items-center justify-center gap-2 transition-all"
                         >
-                            Öğretmen Paneline Gir
-                            <ArrowRight className="w-4 h-4" />
+                            {isLoading ? 'Giriş yapılıyor…' : 'Öğretmen Paneline Gir'}
+                            {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
                         </button>
                     </form>
                 )}
@@ -291,12 +302,14 @@ export function PasswordGate({ children }: PasswordGateProps) {
                 {tab === 'class' && (
                     <form onSubmit={handleClassSubmit} className="w-full flex flex-col gap-3">
                         <div>
-                            <label className="block text-[12px] font-semibold text-slate-600 mb-1.5 ml-1">
+                            <label htmlFor="class-username" className="block text-[12px] font-semibold text-slate-600 mb-1.5 ml-1">
                                 Sınıf Kullanıcı Adı
                             </label>
                             <div className="w-full flex items-center gap-2 rounded-2xl px-4 py-3 border-[1.5px] border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-indigo-500 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.14)] transition-all">
                                 <School className="w-4 h-4 text-slate-400" />
                                 <input
+                                    id="class-username"
+                                    autoComplete="username"
                                     type="text"
                                     autoFocus
                                     autoCapitalize="none"
@@ -313,12 +326,14 @@ export function PasswordGate({ children }: PasswordGateProps) {
                         </div>
 
                         <div>
-                            <label className="block text-[12px] font-semibold text-slate-600 mb-1.5 ml-1">
+                            <label htmlFor="class-password" className="block text-[12px] font-semibold text-slate-600 mb-1.5 ml-1">
                                 Sınıf Şifresi
                             </label>
                             <div className="w-full flex items-center gap-2 rounded-2xl px-4 py-3 border-[1.5px] border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-indigo-500 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.14)] transition-all">
                                 <Lock className="w-4 h-4 text-slate-400" />
                                 <input
+                                    id="class-password"
+                                    autoComplete="current-password"
                                     type={showPass ? 'text' : 'password'}
                                     value={classPassword}
                                     onChange={(e) => {
@@ -330,6 +345,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
                                 />
                                 <button
                                     type="button"
+                                    aria-label={showPass ? 'Şifreyi gizle' : 'Şifreyi göster'}
                                     onClick={() => setShowPass((s) => !s)}
                                     className="p-1 text-slate-400 hover:text-indigo-600 transition-colors"
                                 >
@@ -339,7 +355,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
                         </div>
 
                         {error && (
-                            <p className="text-[12px] font-semibold text-red-500 px-1">{error}</p>
+                            <p role="alert" className="text-[12px] font-semibold text-red-500 px-1">{error}</p>
                         )}
 
                         <button

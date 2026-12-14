@@ -130,8 +130,475 @@ export function SimpleMachinesTool({ onClose, onInsertImage }: SimpleMachinesToo
         } else if (activeTab === 'wheel_axle') {
             drawWheelAxle(ctx, w, h);
         }
+
+        // 1. KALDIRAÇ ÇİZİMİ
+        function drawLever(ctx: CanvasRenderingContext2D, w: number, h: number) {
+            const groundY = h - 60;
+            const totalUnits = 8;
+            const barStartX = 80;
+            const barEndX = w - 80;
+            const barWidth = barEndX - barStartX;
+            const unitPx = barWidth / totalUnits;
+            const barY = groundY - 70;
+
+            let fulcrumUnit = 4; // Destek konumu
+            let loadUnit = 1;
+            let effortUnit = 7;
+
+            if (leverType === 1) {
+                fulcrumUnit = 4;
+                loadUnit = Math.max(0, 4 - loadArm);
+                effortUnit = Math.min(8, 4 + effortArm);
+            } else if (leverType === 2) {
+                fulcrumUnit = 0.5;
+                loadUnit = 0.5 + loadArm;
+                effortUnit = Math.min(8, 0.5 + effortArm);
+            } else {
+                fulcrumUnit = 0.5;
+                effortUnit = 0.5 + effortArm;
+                loadUnit = Math.min(8, 0.5 + loadArm);
+            }
+
+            const fulcrumX = barStartX + fulcrumUnit * unitPx;
+            const loadX = barStartX + loadUnit * unitPx;
+            const effortX = barStartX + effortUnit * unitPx;
+
+            // Zemin çizgisi
+            ctx.strokeStyle = '#4b5563';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(40, groundY);
+            ctx.lineTo(w - 40, groundY);
+            ctx.stroke();
+
+            // Destek üçgeni
+            ctx.fillStyle = '#f59e0b';
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(fulcrumX, barY);
+            ctx.lineTo(fulcrumX - 25, groundY);
+            ctx.lineTo(fulcrumX + 25, groundY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Destek tepe mafsal noktası
+            ctx.fillStyle = '#111827';
+            ctx.beginPath();
+            ctx.arc(fulcrumX, barY, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Kaldıraç çubuğu (eşit bölmeli cetvel)
+            ctx.fillStyle = '#1e293b';
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.roundRect(barStartX, barY - 7, barWidth, 14, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // Çubuk üzerindeki bölmeler ve etiketler
+            for (let i = 0; i <= totalUnits; i++) {
+                const bx = barStartX + i * unitPx;
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(bx, barY - 7);
+                ctx.lineTo(bx, barY + 7);
+                ctx.stroke();
+            }
+
+            // YÜK (P) Çizimi (Kutu + Vektör oku)
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#b91c1c';
+            ctx.lineWidth = 2;
+            const boxSize = Math.min(50, 24 + (loadP / 200) * 26);
+            ctx.beginPath();
+            ctx.roundRect(loadX - boxSize / 2, barY - 14 - boxSize, boxSize, boxSize, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`P = ${loadP} N`, loadX, barY - 18 - boxSize / 2);
+
+            // Yük ağırlık oku (Aşağı yönlü)
+            drawArrow(ctx, loadX, barY + 12, loadX, barY + 45, '#ef4444', 'Yük (P)');
+
+            // KUVVET (F) Çizimi (Dinamometre / Ok)
+            const isPushUp = leverType === 2 || leverType === 3;
+            const arrowStartY = isPushUp ? barY + 45 : barY - 45;
+            const arrowEndY = isPushUp ? barY + 12 : barY - 12;
+            drawArrow(ctx, effortX, arrowStartY, effortX, arrowEndY, '#10b981', `F = ${leverEffort} N`);
+
+            // Mesafe okları (Yük Kolu ve Kuvvet Kolu)
+            drawDimensionLine(ctx, fulcrumX, groundY + 20, loadX, groundY + 20, `Yük Kolu (${loadArm} br)`, '#ef4444');
+            drawDimensionLine(ctx, fulcrumX, groundY + 42, effortX, groundY + 42, `Kuvvet Kolu (${effortArm} br)`, '#10b981');
+        }
+
+        // 2. MAKARA & PALANGA ÇİZİMİ
+        function drawPulley(ctx: CanvasRenderingContext2D, w: number, h: number) {
+            const ceilingY = 50;
+            const groundY = h - 50;
+            const centerX = w / 2;
+
+            // Tavan
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(centerX - 160, ceilingY);
+            ctx.lineTo(centerX + 160, ceilingY);
+            ctx.stroke();
+
+            for (let x = centerX - 150; x < centerX + 150; x += 15) {
+                ctx.beginPath();
+                ctx.moveTo(x, ceilingY);
+                ctx.lineTo(x + 10, ceilingY - 10);
+                ctx.stroke();
+            }
+
+            const r = 26;
+            const loadY = groundY - 100 - pullProgress * 120;
+
+            if (pulleyType === 'fixed') {
+                const pulleyY = ceilingY + 35;
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(centerX, ceilingY);
+                ctx.lineTo(centerX, pulleyY);
+                ctx.stroke();
+
+                drawPulleyWheel(ctx, centerX, pulleyY, r);
+
+                const leftX = centerX - r;
+                const rightX = centerX + r;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(leftX, loadY);
+                ctx.arc(centerX, pulleyY, r, Math.PI, 0, false);
+                ctx.lineTo(rightX, groundY - 40 + pullProgress * 80);
+                ctx.stroke();
+
+                drawWeight(ctx, leftX, loadY, pulleyLoad);
+
+                const handY = groundY - 40 + pullProgress * 80;
+                drawArrow(ctx, rightX, handY - 20, rightX, handY + 25, '#10b981', `F = ${pulleyEffort} N`);
+            } else if (pulleyType === 'movable') {
+                const movableY = loadY - 40;
+
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(centerX - r, ceilingY);
+                ctx.lineTo(centerX - r, movableY);
+                ctx.arc(centerX, movableY, r, Math.PI, 0, true);
+                ctx.lineTo(centerX + r, ceilingY + 40 - pullProgress * 100);
+                ctx.stroke();
+
+                drawPulleyWheel(ctx, centerX, movableY, r);
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(centerX, movableY);
+                ctx.lineTo(centerX, loadY);
+                ctx.stroke();
+
+                drawWeight(ctx, centerX, loadY, pulleyLoad);
+
+                const handY = ceilingY + 40 - pullProgress * 100;
+                drawArrow(ctx, centerX + r, handY + 30, centerX + r, handY - 20, '#10b981', `F = ${pulleyEffort} N`);
+            } else {
+                const topPulley1X = centerX - 30;
+                const topPulley2X = centerX + 30;
+                const topY = ceilingY + 35;
+                const botY = loadY - 45;
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(topPulley1X, ceilingY);
+                ctx.lineTo(topPulley1X, topY);
+                ctx.moveTo(topPulley2X, ceilingY);
+                ctx.lineTo(topPulley2X, topY);
+                ctx.stroke();
+
+                drawPulleyWheel(ctx, topPulley1X, topY, 22);
+                drawPulleyWheel(ctx, topPulley2X, topY, 22);
+
+                drawPulleyWheel(ctx, centerX, botY, 22);
+
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(centerX - 15, botY);
+                ctx.lineTo(topPulley1X, topY);
+                ctx.lineTo(topPulley2X, topY);
+                ctx.lineTo(centerX + 15, botY);
+                ctx.lineTo(topPulley2X + 30, ceilingY + 40 + pullProgress * 90);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.beginPath();
+                ctx.moveTo(centerX, botY);
+                ctx.lineTo(centerX, loadY);
+                ctx.stroke();
+
+                drawWeight(ctx, centerX, loadY, pulleyLoad);
+
+                const handY = ceilingY + 40 + pullProgress * 90;
+                drawArrow(ctx, topPulley2X + 30, handY - 15, topPulley2X + 30, handY + 30, '#10b981', `F = ${pulleyEffort} N`);
+            }
+        }
+
+        // 3. EĞİK DÜZLEM ÇİZİMİ
+        function drawInclinedPlane(ctx: CanvasRenderingContext2D, w: number, h: number) {
+            const startX = 100;
+            const endX = w - 120;
+            const groundY = h - 60;
+            const rampBaseW = endX - startX;
+
+            const scaleH = (planeHeight / 5) * (h * 0.45);
+            const topY = groundY - scaleH;
+
+            ctx.strokeStyle = '#4b5563';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(40, groundY);
+            ctx.lineTo(w - 40, groundY);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(79, 70, 229, 0.15)';
+            ctx.strokeStyle = '#6366f1';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(startX, groundY);
+            ctx.lineTo(endX, groundY);
+            ctx.lineTo(endX, topY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.strokeStyle = '#a5b4fc';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(endX - 16, groundY);
+            ctx.lineTo(endX - 16, groundY - 16);
+            ctx.lineTo(endX, groundY - 16);
+            ctx.stroke();
+
+            const angle = Math.atan2(scaleH, rampBaseW);
+            const curDist = planeProgress * Math.hypot(rampBaseW, scaleH);
+            const boxX = startX + curDist * Math.cos(angle);
+            const boxY = groundY - curDist * Math.sin(angle);
+
+            ctx.save();
+            ctx.translate(boxX, boxY);
+            ctx.rotate(-angle);
+
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#b91c1c';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-24, -40, 48, 40, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`P=${planeLoad}N`, 0, -18);
+
+            drawArrow(ctx, 24, -20, 70, -20, '#10b981', `F = ${planeEffort} N`);
+            ctx.restore();
+
+            drawDimensionLine(ctx, endX + 25, topY, endX + 25, groundY, `h = ${planeHeight} m`, '#f59e0b');
+            drawDimensionLine(ctx, startX, groundY + 25, endX, groundY + 25, `Taban = ${Math.round(Math.sqrt(planeLength ** 2 - planeHeight ** 2) * 10) / 10} m`, '#94a3b8');
+
+            const midRampX = (startX + endX) / 2 - 25;
+            const midRampY = (groundY + topY) / 2 - 25;
+            ctx.fillStyle = '#a855f7';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.fillText(`L = ${planeLength} m (Kuvvet Yolu)`, midRampX, midRampY);
+        }
+
+        // 4. ÇIKRIK ÇİZİMİ
+        function drawWheelAxle(ctx: CanvasRenderingContext2D, w: number, h: number) {
+            const centerX = w / 2 - 40;
+            const centerY = h / 2 - 20;
+
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(centerX - 80, centerY + 90);
+            ctx.lineTo(centerX - 80, centerY);
+            ctx.lineTo(centerX + 80, centerY);
+            ctx.lineTo(centerX + 80, centerY + 90);
+            ctx.stroke();
+
+            const scaleSmallR = (axleRadiusSmallR / 25) * 45;
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, scaleSmallR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            const scaleBigR = (axleRadiusR / 80) * 110;
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, scaleBigR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const rad = (axleAngle * Math.PI) / 180;
+            const handleX = centerX + scaleBigR * Math.cos(rad);
+            const handleY = centerY + scaleBigR * Math.sin(rad);
+
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(handleX, handleY);
+            ctx.stroke();
+
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(handleX, handleY, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            const ropeX = centerX - scaleSmallR;
+            const bucketY = centerY + 130 - (axleAngle / 360) * 40;
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(ropeX, centerY);
+            ctx.lineTo(ropeX, bucketY);
+            ctx.stroke();
+
+            drawWeight(ctx, ropeX, bucketY, axleLoad);
+
+            const tanAngle = rad + Math.PI / 2;
+            const fEndX = handleX + 45 * Math.cos(tanAngle);
+            const fEndY = handleY + 45 * Math.sin(tanAngle);
+            drawArrow(ctx, handleX, handleY, fEndX, fEndY, '#10b981', `F = ${axleEffort} N`);
+
+            ctx.strokeStyle = '#f87171';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(centerX + scaleSmallR, centerY);
+            ctx.stroke();
+            ctx.fillStyle = '#f87171';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.fillText(`r = ${axleRadiusSmallR} cm`, centerX + scaleSmallR / 2, centerY - 8);
+
+            ctx.fillStyle = '#34d399';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.fillText(`R = ${axleRadiusR} cm (Kuvvet Kolu)`, centerX, centerY - scaleBigR - 8);
+        }
+
+        // ── Yardımcı Çizim Fonksiyonları ──────────────────────────────────
+        function drawPulleyWheel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+            ctx.fillStyle = '#334155';
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawWeight(ctx: CanvasRenderingContext2D, cx: number, cy: number, val: number) {
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#b91c1c';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(cx - 24, cy, 48, 36, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${val} N`, cx, cy + 22);
+        }
+
+        function drawArrow(
+            ctx: CanvasRenderingContext2D,
+            fromX: number,
+            fromY: number,
+            toX: number,
+            toY: number,
+            color: string,
+            label: string
+        ) {
+            const headlen = 10;
+            const angle = Math.atan2(toY - fromY, toX - fromX);
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(fromX, fromY);
+            ctx.lineTo(toX, toY);
+            ctx.stroke();
+
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, toX + (toX > fromX ? 15 : -15), toY + (toY > fromY ? 15 : -10));
+        }
+
+        function drawDimensionLine(
+            ctx: CanvasRenderingContext2D,
+            x1: number,
+            y1: number,
+            x2: number,
+            y2: number,
+            label: string,
+            color: string
+        ) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1 - 4);
+            ctx.lineTo(x1, y1 + 4);
+            ctx.moveTo(x2, y2 - 4);
+            ctx.lineTo(x2, y2 + 4);
+            ctx.stroke();
+
+            ctx.fillStyle = color;
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, (x1 + x2) / 2, Math.min(y1, y2) - 6);
+        }
+
     }, [
-        activeTab,
+        activeTab, isMaximized, leverEffort, pulleyEffort, pulleyStrings, planeEffort, axleEffort,
         leverType,
         loadP,
         effortArm,
@@ -148,472 +615,6 @@ export function SimpleMachinesTool({ onClose, onInsertImage }: SimpleMachinesToo
         axleLoad,
         axleAngle,
     ]);
-
-    // 1. KALDIRAÇ ÇİZİMİ
-    function drawLever(ctx: CanvasRenderingContext2D, w: number, h: number) {
-        const groundY = h - 60;
-        const totalUnits = 8;
-        const barStartX = 80;
-        const barEndX = w - 80;
-        const barWidth = barEndX - barStartX;
-        const unitPx = barWidth / totalUnits;
-        const barY = groundY - 70;
-
-        let fulcrumUnit = 4; // Destek konumu
-        let loadUnit = 1;
-        let effortUnit = 7;
-
-        if (leverType === 1) {
-            fulcrumUnit = 4;
-            loadUnit = Math.max(0, 4 - loadArm);
-            effortUnit = Math.min(8, 4 + effortArm);
-        } else if (leverType === 2) {
-            fulcrumUnit = 0.5;
-            loadUnit = 0.5 + loadArm;
-            effortUnit = Math.min(8, 0.5 + effortArm);
-        } else {
-            fulcrumUnit = 0.5;
-            effortUnit = 0.5 + effortArm;
-            loadUnit = Math.min(8, 0.5 + loadArm);
-        }
-
-        const fulcrumX = barStartX + fulcrumUnit * unitPx;
-        const loadX = barStartX + loadUnit * unitPx;
-        const effortX = barStartX + effortUnit * unitPx;
-
-        // Zemin çizgisi
-        ctx.strokeStyle = '#4b5563';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(40, groundY);
-        ctx.lineTo(w - 40, groundY);
-        ctx.stroke();
-
-        // Destek üçgeni
-        ctx.fillStyle = '#f59e0b';
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(fulcrumX, barY);
-        ctx.lineTo(fulcrumX - 25, groundY);
-        ctx.lineTo(fulcrumX + 25, groundY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Destek tepe mafsal noktası
-        ctx.fillStyle = '#111827';
-        ctx.beginPath();
-        ctx.arc(fulcrumX, barY, 5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Kaldıraç çubuğu (eşit bölmeli cetvel)
-        ctx.fillStyle = '#1e293b';
-        ctx.strokeStyle = '#6366f1';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.roundRect(barStartX, barY - 7, barWidth, 14, 4);
-        ctx.fill();
-        ctx.stroke();
-
-        // Çubuk üzerindeki bölmeler ve etiketler
-        for (let i = 0; i <= totalUnits; i++) {
-            const bx = barStartX + i * unitPx;
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(bx, barY - 7);
-            ctx.lineTo(bx, barY + 7);
-            ctx.stroke();
-        }
-
-        // YÜK (P) Çizimi (Kutu + Vektör oku)
-        ctx.fillStyle = '#ef4444';
-        ctx.strokeStyle = '#b91c1c';
-        ctx.lineWidth = 2;
-        const boxSize = Math.min(50, 24 + (loadP / 200) * 26);
-        ctx.beginPath();
-        ctx.roundRect(loadX - boxSize / 2, barY - 14 - boxSize, boxSize, boxSize, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`P = ${loadP} N`, loadX, barY - 18 - boxSize / 2);
-
-        // Yük ağırlık oku (Aşağı yönlü)
-        drawArrow(ctx, loadX, barY + 12, loadX, barY + 45, '#ef4444', 'Yük (P)');
-
-        // KUVVET (F) Çizimi (Dinamometre / Ok)
-        const isPushUp = leverType === 2 || leverType === 3;
-        const arrowStartY = isPushUp ? barY + 45 : barY - 45;
-        const arrowEndY = isPushUp ? barY + 12 : barY - 12;
-        drawArrow(ctx, effortX, arrowStartY, effortX, arrowEndY, '#10b981', `F = ${leverEffort} N`);
-
-        // Mesafe okları (Yük Kolu ve Kuvvet Kolu)
-        drawDimensionLine(ctx, fulcrumX, groundY + 20, loadX, groundY + 20, `Yük Kolu (${loadArm} br)`, '#ef4444');
-        drawDimensionLine(ctx, fulcrumX, groundY + 42, effortX, groundY + 42, `Kuvvet Kolu (${effortArm} br)`, '#10b981');
-    }
-
-    // 2. MAKARA & PALANGA ÇİZİMİ
-    function drawPulley(ctx: CanvasRenderingContext2D, w: number, h: number) {
-        const ceilingY = 50;
-        const groundY = h - 50;
-        const centerX = w / 2;
-
-        // Tavan
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(centerX - 160, ceilingY);
-        ctx.lineTo(centerX + 160, ceilingY);
-        ctx.stroke();
-
-        for (let x = centerX - 150; x < centerX + 150; x += 15) {
-            ctx.beginPath();
-            ctx.moveTo(x, ceilingY);
-            ctx.lineTo(x + 10, ceilingY - 10);
-            ctx.stroke();
-        }
-
-        const r = 26;
-        const loadY = groundY - 100 - pullProgress * 120;
-
-        if (pulleyType === 'fixed') {
-            const pulleyY = ceilingY + 35;
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(centerX, ceilingY);
-            ctx.lineTo(centerX, pulleyY);
-            ctx.stroke();
-
-            drawPulleyWheel(ctx, centerX, pulleyY, r);
-
-            const leftX = centerX - r;
-            const rightX = centerX + r;
-            ctx.strokeStyle = '#fbbf24';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(leftX, loadY);
-            ctx.arc(centerX, pulleyY, r, Math.PI, 0, false);
-            ctx.lineTo(rightX, groundY - 40 + pullProgress * 80);
-            ctx.stroke();
-
-            drawWeight(ctx, leftX, loadY, pulleyLoad);
-
-            const handY = groundY - 40 + pullProgress * 80;
-            drawArrow(ctx, rightX, handY - 20, rightX, handY + 25, '#10b981', `F = ${pulleyEffort} N`);
-        } else if (pulleyType === 'movable') {
-            const movableY = loadY - 40;
-
-            ctx.strokeStyle = '#fbbf24';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(centerX - r, ceilingY);
-            ctx.lineTo(centerX - r, movableY);
-            ctx.arc(centerX, movableY, r, Math.PI, 0, true);
-            ctx.lineTo(centerX + r, ceilingY + 40 - pullProgress * 100);
-            ctx.stroke();
-
-            drawPulleyWheel(ctx, centerX, movableY, r);
-
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(centerX, movableY);
-            ctx.lineTo(centerX, loadY);
-            ctx.stroke();
-
-            drawWeight(ctx, centerX, loadY, pulleyLoad);
-
-            const handY = ceilingY + 40 - pullProgress * 100;
-            drawArrow(ctx, centerX + r, handY + 30, centerX + r, handY - 20, '#10b981', `F = ${pulleyEffort} N`);
-        } else {
-            const topPulley1X = centerX - 30;
-            const topPulley2X = centerX + 30;
-            const topY = ceilingY + 35;
-            const botY = loadY - 45;
-
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(topPulley1X, ceilingY);
-            ctx.lineTo(topPulley1X, topY);
-            ctx.moveTo(topPulley2X, ceilingY);
-            ctx.lineTo(topPulley2X, topY);
-            ctx.stroke();
-
-            drawPulleyWheel(ctx, topPulley1X, topY, 22);
-            drawPulleyWheel(ctx, topPulley2X, topY, 22);
-
-            drawPulleyWheel(ctx, centerX, botY, 22);
-
-            ctx.strokeStyle = '#fbbf24';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(centerX - 15, botY);
-            ctx.lineTo(topPulley1X, topY);
-            ctx.lineTo(topPulley2X, topY);
-            ctx.lineTo(centerX + 15, botY);
-            ctx.lineTo(topPulley2X + 30, ceilingY + 40 + pullProgress * 90);
-            ctx.stroke();
-
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.beginPath();
-            ctx.moveTo(centerX, botY);
-            ctx.lineTo(centerX, loadY);
-            ctx.stroke();
-
-            drawWeight(ctx, centerX, loadY, pulleyLoad);
-
-            const handY = ceilingY + 40 + pullProgress * 90;
-            drawArrow(ctx, topPulley2X + 30, handY - 15, topPulley2X + 30, handY + 30, '#10b981', `F = ${pulleyEffort} N`);
-        }
-    }
-
-    // 3. EĞİK DÜZLEM ÇİZİMİ
-    function drawInclinedPlane(ctx: CanvasRenderingContext2D, w: number, h: number) {
-        const startX = 100;
-        const endX = w - 120;
-        const groundY = h - 60;
-        const rampBaseW = endX - startX;
-
-        const scaleH = (planeHeight / 5) * (h * 0.45);
-        const topY = groundY - scaleH;
-
-        ctx.strokeStyle = '#4b5563';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(40, groundY);
-        ctx.lineTo(w - 40, groundY);
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(79, 70, 229, 0.15)';
-        ctx.strokeStyle = '#6366f1';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(startX, groundY);
-        ctx.lineTo(endX, groundY);
-        ctx.lineTo(endX, topY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.strokeStyle = '#a5b4fc';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(endX - 16, groundY);
-        ctx.lineTo(endX - 16, groundY - 16);
-        ctx.lineTo(endX, groundY - 16);
-        ctx.stroke();
-
-        const angle = Math.atan2(scaleH, rampBaseW);
-        const curDist = planeProgress * Math.hypot(rampBaseW, scaleH);
-        const boxX = startX + curDist * Math.cos(angle);
-        const boxY = groundY - curDist * Math.sin(angle);
-
-        ctx.save();
-        ctx.translate(boxX, boxY);
-        ctx.rotate(-angle);
-
-        ctx.fillStyle = '#ef4444';
-        ctx.strokeStyle = '#b91c1c';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-24, -40, 48, 40, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`P=${planeLoad}N`, 0, -18);
-
-        drawArrow(ctx, 24, -20, 70, -20, '#10b981', `F = ${planeEffort} N`);
-        ctx.restore();
-
-        drawDimensionLine(ctx, endX + 25, topY, endX + 25, groundY, `h = ${planeHeight} m`, '#f59e0b');
-        drawDimensionLine(ctx, startX, groundY + 25, endX, groundY + 25, `Taban = ${Math.round(Math.sqrt(planeLength ** 2 - planeHeight ** 2) * 10) / 10} m`, '#94a3b8');
-
-        const midRampX = (startX + endX) / 2 - 25;
-        const midRampY = (groundY + topY) / 2 - 25;
-        ctx.fillStyle = '#a855f7';
-        ctx.font = 'bold 13px sans-serif';
-        ctx.fillText(`L = ${planeLength} m (Kuvvet Yolu)`, midRampX, midRampY);
-    }
-
-    // 4. ÇIKRIK ÇİZİMİ
-    function drawWheelAxle(ctx: CanvasRenderingContext2D, w: number, h: number) {
-        const centerX = w / 2 - 40;
-        const centerY = h / 2 - 20;
-
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(centerX - 80, centerY + 90);
-        ctx.lineTo(centerX - 80, centerY);
-        ctx.lineTo(centerX + 80, centerY);
-        ctx.lineTo(centerX + 80, centerY + 90);
-        ctx.stroke();
-
-        const scaleSmallR = (axleRadiusSmallR / 25) * 45;
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, scaleSmallR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        const scaleBigR = (axleRadiusR / 80) * 110;
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, scaleBigR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const rad = (axleAngle * Math.PI) / 180;
-        const handleX = centerX + scaleBigR * Math.cos(rad);
-        const handleY = centerY + scaleBigR * Math.sin(rad);
-
-        ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(centerX, centerY);
-        ctx.lineTo(handleX, handleY);
-        ctx.stroke();
-
-        ctx.fillStyle = '#10b981';
-        ctx.beginPath();
-        ctx.arc(handleX, handleY, 8, 0, Math.PI * 2);
-        ctx.fill();
-
-        const ropeX = centerX - scaleSmallR;
-        const bucketY = centerY + 130 - (axleAngle / 360) * 40;
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(ropeX, centerY);
-        ctx.lineTo(ropeX, bucketY);
-        ctx.stroke();
-
-        drawWeight(ctx, ropeX, bucketY, axleLoad);
-
-        const tanAngle = rad + Math.PI / 2;
-        const fEndX = handleX + 45 * Math.cos(tanAngle);
-        const fEndY = handleY + 45 * Math.sin(tanAngle);
-        drawArrow(ctx, handleX, handleY, fEndX, fEndY, '#10b981', `F = ${axleEffort} N`);
-
-        ctx.strokeStyle = '#f87171';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(centerX, centerY);
-        ctx.lineTo(centerX + scaleSmallR, centerY);
-        ctx.stroke();
-        ctx.fillStyle = '#f87171';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`r = ${axleRadiusSmallR} cm`, centerX + scaleSmallR / 2, centerY - 8);
-
-        ctx.fillStyle = '#34d399';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`R = ${axleRadiusR} cm (Kuvvet Kolu)`, centerX, centerY - scaleBigR - 8);
-    }
-
-    // ── Yardımcı Çizim Fonksiyonları ──────────────────────────────────
-    function drawPulleyWheel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
-        ctx.fillStyle = '#334155';
-        ctx.strokeStyle = '#94a3b8';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    function drawWeight(ctx: CanvasRenderingContext2D, cx: number, cy: number, val: number) {
-        ctx.fillStyle = '#ef4444';
-        ctx.strokeStyle = '#b91c1c';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(cx - 24, cy, 48, 36, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`${val} N`, cx, cy + 22);
-    }
-
-    function drawArrow(
-        ctx: CanvasRenderingContext2D,
-        fromX: number,
-        fromY: number,
-        toX: number,
-        toY: number,
-        color: string,
-        label: string
-    ) {
-        const headlen = 10;
-        const angle = Math.atan2(toY - fromY, toX - fromX);
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(fromX, fromY);
-        ctx.lineTo(toX, toY);
-        ctx.stroke();
-
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(toX, toY);
-        ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
-        ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.font = 'bold 12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, toX + (toX > fromX ? 15 : -15), toY + (toY > fromY ? 15 : -10));
-    }
-
-    function drawDimensionLine(
-        ctx: CanvasRenderingContext2D,
-        x1: number,
-        y1: number,
-        x2: number,
-        y2: number,
-        label: string,
-        color: string
-    ) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(x1, y1 - 4);
-        ctx.lineTo(x1, y1 + 4);
-        ctx.moveTo(x2, y2 - 4);
-        ctx.lineTo(x2, y2 + 4);
-        ctx.stroke();
-
-        ctx.fillStyle = color;
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(label, (x1 + x2) / 2, Math.min(y1, y2) - 6);
-    }
 
     const handleInsertToCanvas = () => {
         const canvas = canvasRef.current;
@@ -863,16 +864,16 @@ export function SimpleMachinesTool({ onClose, onInsertImage }: SimpleMachinesToo
                                     Makara Düzeneği
                                 </span>
                                 <div className="grid grid-cols-2 gap-1.5">
-                                    {[
+                                    {([
                                         { id: 'fixed', label: 'Sabit Makara', sub: 'Kazanç: 1x' },
                                         { id: 'movable', label: 'Hareketli Makara', sub: 'Kazanç: 2x' },
                                         { id: 'block3', label: 'Palanga (3 İp)', sub: 'Kazanç: 3x' },
                                         { id: 'block4', label: 'Palanga (4 İp)', sub: 'Kazanç: 4x' },
-                                    ].map((item) => (
+                                    ] as const).map((item) => (
                                         <button
                                             key={item.id}
                                             type="button"
-                                            onClick={() => setPulleyType(item.id as any)}
+                                            onClick={() => setPulleyType(item.id)}
                                             className={cn(
                                                 'p-2 rounded-lg border text-left transition-all',
                                                 pulleyType === item.id

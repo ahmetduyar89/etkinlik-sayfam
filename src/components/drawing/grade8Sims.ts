@@ -640,7 +640,7 @@ export const windPressureRender: Renderer = (k) => {
 
 export const windPressureSpec: SimSpec = {
     animated: true,
-    controls: (r, o) => {
+    controls: (r, _o) => {
         return [
             {
                 id: 'swap',
@@ -1530,7 +1530,7 @@ export const nucleotideRender: Renderer = (k) => {
 };
 
 export const nucleotideSpec: SimSpec = {
-    controls: (r, o) => {
+    controls: (r, _o) => {
         const cx = r.x + r.w / 2;
         return [
             {
@@ -1977,7 +1977,6 @@ export const pascalRender: Renderer = (k) => {
     k.c.save();
     k.c.setLineDash([2, 2]);
     k.c.strokeStyle = withAlpha('#0284c7', 0.6);
-    const midX = (g.leftX + g.rightX) / 2;
     arrow(k, g.leftX + 15, bottomTubeY - tubeH / 2, g.rightX - 15, bottomTubeY - tubeH / 2, 6);
     k.c.restore();
 
@@ -2243,7 +2242,6 @@ export const liquidParadoxRender: Renderer = (k) => {
         // ── 3 FARKLI ŞEKİLLİ KAP (SIVI BASINCI PARADOKSU) ──
         label(k, 'SIVI BASINCI PARADOKSU: Basınç Kabın Şekline Bağlı Değildir!', cx, r.y + 10, 'center', 'top', 0.82);
 
-        const capW = 50;
         const spacing = r.w * 0.28;
         const xA = cx - spacing;
         const xB = cx;

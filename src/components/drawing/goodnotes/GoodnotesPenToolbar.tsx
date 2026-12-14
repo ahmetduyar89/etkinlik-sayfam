@@ -6,7 +6,7 @@ import { ObjectLibraryPanel } from '../ObjectLibraryPanel';
 import { DynamicLabPanel } from './DynamicLabPanel';
 import { InkToolMemory } from '../InkEngine/toolMemory';
 import { MM_TO_PX, type GoodnotesPen } from './types';
-import { isConstantWidth, traceCapsules, traceCentreline, type PathSink } from '../InkEngine/geometry';
+import { PenPractice } from './PenPractice';
 import { looksLikeBoard, type BoardMode } from '../InkEngine/deviceProfile';
 import { delegatedInkSupported } from '../InkEngine/delegatedInk';
 import './toolbar.css';
@@ -14,14 +14,22 @@ import { ElementsPanel } from '../elements/ElementsPanel';
 const names: Record<GoodnotesPen, string> = { fountain: 'Dolma Kalem', ballpoint: 'Tükenmez Kalem', brush: 'Fırça Kalem' };
 const pastel = ['#182230', '#2563eb', '#e34c55', '#8a5cf5', '#28a878', '#f4bb44', '#f5a6bd', '#b7d9f2', '#b9ddc6', '#dec9f0', '#ffffff', '#000000'];
 type Panel = 'elements' | 'pen' | 'lasso' | 'eraser' | 'color' | 'width' | 'library' | 'lab' | 'page' | 'shapes' | 'more' | null;
-interface FavoritePen { penType: GoodnotesPen; color: string; width: number }
-interface InkPreferences { streamlineLevel?: DrawConfig['streamlineLevel']; boardMode?: BoardMode; lowLatencyInk?: boolean }
+interface FavoritePen {
+    penType: GoodnotesPen;
+    color: string;
+    width: number;
+    tipSharpness?: number;
+    pressureResponse?: number;
+}
+interface InkPreferences { fingerPan?: boolean; palmRejection?: boolean; snapShapes?: boolean; smartScribbleErase?: boolean; streamlineLevel?: DrawConfig['streamlineLevel']; boardMode?: BoardMode; lowLatencyInk?: boolean }
 interface Preferences {
     colors: string[];
     widths: number[];
     favorites: FavoritePen[];
     ink: InkPreferences;
     pens: Partial<Record<GoodnotesPen, {
+        width?: number;
+        color?: string;
         tipSharpness: number;
         pressureResponse: number;
     }>>;
@@ -36,12 +44,19 @@ function readPreferences(): Preferences {
             widths: Array.isArray(p.widths) && p.widths.length === 3 && p.widths.every((x: unknown) => typeof x === 'number' && x >= .1 && x <= 5) ? p.widths : defaults.widths, pens: Object.fromEntries((['fountain','ballpoint','brush'] as const).flatMap(pen => {
                 const saved = p.pens?.[pen];
                 if (!saved || !Number.isFinite(saved.tipSharpness) || !Number.isFinite(saved.pressureResponse)) return [];
-                return [[pen, {tipSharpness: Math.max(0,Math.min(1,saved.tipSharpness)), pressureResponse: Math.max(0,Math.min(1,saved.pressureResponse))}]];
+                return [[pen, {
+                    ...(typeof saved.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color) ? { color: saved.color } : {}),
+                    ...(Number.isFinite(saved.width) && saved.width >= .1 * MM_TO_PX && saved.width <= 5 * MM_TO_PX ? { width: saved.width } : {}),
+                    tipSharpness: Math.max(0,Math.min(1,saved.tipSharpness)), pressureResponse: Math.max(0,Math.min(1,saved.pressureResponse))}]];
             })), favorites: Array.isArray(p.favorites) ? p.favorites.filter((f: Partial<FavoritePen> | null) => !!f &&
                 (f.penType === 'ballpoint' || f.penType === 'fountain' || f.penType === 'brush') && typeof f.color === 'string' &&
                 /^#[0-9a-f]{6}$/i.test(f.color) && typeof f.width === 'number' && f.width >= .1 && f.width <= 5)
-                .map((f: FavoritePen) => ({ penType: f.penType, color: f.color, width: f.width })).slice(0, MAX_FAVORITES) : [],
+                .map((f: FavoritePen) => ({ penType: f.penType, color: f.color, width: f.width,
+                    tipSharpness: Number.isFinite(f.tipSharpness) ? Math.min(1, Math.max(0, f.tipSharpness!)) : undefined,
+                    pressureResponse: Number.isFinite(f.pressureResponse) ? Math.min(1, Math.max(0, f.pressureResponse!)) : undefined })).slice(0, MAX_FAVORITES) : [],
             ink: {
+                ...Object.fromEntries(['fingerPan','palmRejection','snapShapes','smartScribbleErase']
+                    .filter(key => typeof p.ink?.[key] === 'boolean').map(key => [key, p.ink[key]])),
                 ...(['natural', 'smooth', 'calligraphy'].includes(p.ink?.streamlineLevel) ? { streamlineLevel: p.ink.streamlineLevel } : {}),
                 ...(['auto', 'on', 'off'].includes(p.ink?.boardMode) ? { boardMode: p.ink.boardMode } : {}),
                 ...(typeof p.ink?.lowLatencyInk === 'boolean' ? { lowLatencyInk: p.ink.lowLatencyInk } : {}),
@@ -52,45 +67,6 @@ function readPreferences(): Preferences {
     }
 }
 const MAX_FAVORITES = 4;
-
-/** SVG path data from the same v5 geometry the canvas uses (arcs as SVG arcs). */
-class SvgSink implements PathSink {
-    d = '';
-    private at = { x: 0, y: 0 };
-    private f = (n: number) => Number(n.toFixed(2));
-    moveTo(x: number, y: number) { this.d += `M${this.f(x)} ${this.f(y)}`; this.at = { x, y }; }
-    lineTo(x: number, y: number) { this.d += `L${this.f(x)} ${this.f(y)}`; this.at = { x, y }; }
-    closePath() { this.d += 'Z'; }
-    arc(x: number, y: number, r: number, start: number, end: number, ccw = false) {
-        const sx = x + Math.cos(start) * r, sy = y + Math.sin(start) * r;
-        if (Math.hypot(sx - this.at.x, sy - this.at.y) > 1e-3) this.lineTo(sx, sy);
-        const sweep = end - start, parts = Math.max(1, Math.ceil(Math.abs(sweep) / Math.PI));
-        for (let i = 1; i <= parts; i++) {
-            const a = start + sweep * i / parts, ex = x + Math.cos(a) * r, ey = y + Math.sin(a) * r;
-            this.d += `A${this.f(r)} ${this.f(r)} 0 0 ${ccw ? 0 : 1} ${this.f(ex)} ${this.f(ey)}`;
-            this.at = { x: ex, y: ey };
-        }
-    }
-}
-
-/** Cursive "eeee" loops: small turns are where ink engines usually break down. */
-const PREVIEW_SAMPLES = Array.from({ length: 140 }, (_, i) => {
-    const a = i / 139 * Math.PI * 9;
-    return { x: 22 + a * 8.4 - 12 * Math.sin(a), y: 33 - 12 * Math.cos(a), p: .35 + .55 * (.5 + .5 * Math.sin(a / 3)), velocity: 420, timestamp: i * 8 };
-});
-
-function InkPreview({ pen, width, color, sharpness, sensitivity }: { pen: GoodnotesPen; width: number; color: string; sharpness: number; sensitivity: number }) {
-    const sink = new SvgSink();
-    if (isConstantWidth(pen)) traceCentreline(sink, PREVIEW_SAMPLES);
-    else traceCapsules(sink, PREVIEW_SAMPLES, { pen, width, sharpness, sensitivity, complete: true });
-    const ink = color.toLowerCase() === '#ffffff' ? '#182230' : color;
-    return <svg viewBox="0 0 280 62" className="gn-preview" role="img" aria-label="Kalem karakteri ön izlemesi">
-        <path d="M12 56h256" stroke="#e7eaf0"/>
-        {isConstantWidth(pen)
-            ? <path d={sink.d} fill="none" stroke={ink} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"/>
-            : <path d={sink.d} fill={ink}/>}
-    </svg>;
-}
 
 function Range({ label, value, min = 0, max = 100, step = 1, unit = '%', onChange }: {
     label: string;
@@ -118,7 +94,7 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
     useEffect(() => { if (restored.current)
         return; restored.current = true; const saved = prefs.pens[pen];
         if (saved || Object.keys(prefs.ink).length)
-        setConfig({ ...config, ...saved, ...prefs.ink }); }, [config, pen, prefs.pens, prefs.ink, setConfig]);
+        setConfig({ ...config, ...prefs.ink, ...(config.tool === 'pencil' ? saved : {}) }); }, [config, pen, prefs.pens, prefs.ink, setConfig]);
     useEffect(() => { memory.current.remember(config); }, [config]);
     useEffect(() => { try {
         localStorage.setItem('goodnotes-toolbar-v3', JSON.stringify(prefs));
@@ -135,7 +111,26 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
         document.addEventListener('keydown', escape);
         return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
     }, [panel]);
-    const patch = (p: Partial<DrawConfig>) => setConfig({ ...config, ...p });
+    const patch = (p: Partial<DrawConfig>) => {
+        const next = { ...config, ...p };
+        setConfig(next);
+        if (next.tool !== 'pencil') return;
+        const tip = next.penType === 'fountain' || next.penType === 'brush' ? next.penType : 'ballpoint';
+        setPrefs(prev => ({ ...prev, pens: { ...prev.pens, [tip]: {
+            color: next.color, width: next.width, tipSharpness: next.tipSharpness ?? .5,
+            pressureResponse: next.pressureResponse ?? .65,
+        } } }));
+    };
+    const choosePen = (type: GoodnotesPen) => {
+        if (pen === type) return;
+        setPrefs(prev => ({...prev, pens:{...prev.pens, [pen]: {
+            width:config.width, color:config.color, pressureResponse:config.pressureResponse ?? .65,
+            tipSharpness:config.tipSharpness ?? .5,
+        }}}));
+        patch({ tool: 'pencil', penType: type, tipSharpness: .5, pressureResponse: .65,
+            color: '#182230', width: (type === 'brush' ? 1.2 : type === 'fountain' ? .7 : .5) * MM_TO_PX,
+            ...prefs.pens[type] });
+    };
     const select = React.useCallback((tool: DrawingTool) => { const next = memory.current.select(config, tool); setConfig(tool === 'eraser' ? {...next, eraserMode:config.eraserMode ?? 'stroke', eraserSize:config.eraserSize ?? 'medium'} : next); setPanel(null); }, [config, setConfig]);
     useEffect(() => {
         const key = (e: KeyboardEvent) => {
@@ -166,23 +161,22 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
         setPanel(null);
         props.onCommand('CLEAR_DRAWING');
     };
-    const brushSetting = (p: Partial<DrawConfig>) => {
-        patch(p);
-        setPrefs({ ...prefs, pens: { ...prefs.pens, [pen]: { tipSharpness: config.tipSharpness ?? .5, pressureResponse: config.pressureResponse ?? .65, ...p } } });
-    };
     const inkSetting = (p: InkPreferences) => {
-        patch(p);
+        setConfig({ ...config, ...p });
         setPrefs({ ...prefs, ink: { ...prefs.ink, ...p } });
     };
     const isFavorite = (f: FavoritePen) => f.penType === pen && f.color.toLowerCase() === config.color.toLowerCase() &&
-        Math.abs(f.width * MM_TO_PX - config.width) < .05;
+        Math.abs(f.width * MM_TO_PX - config.width) < .05 &&
+        (pen !== 'fountain' || f.tipSharpness === undefined || f.tipSharpness === (config.tipSharpness ?? .5)) &&
+        (pen === 'ballpoint' || f.pressureResponse === undefined || f.pressureResponse === (config.pressureResponse ?? .65));
     const saveFavorite = () => {
-        const favorite = { penType: pen, color: config.color.toLowerCase(), width: Number((config.width / MM_TO_PX).toFixed(2)) };
+        const favorite = { penType: pen, color: config.color.toLowerCase(), width: Number((config.width / MM_TO_PX).toFixed(2)),
+            tipSharpness: config.tipSharpness ?? .5, pressureResponse: config.pressureResponse ?? .65 };
         if (!/^#[0-9a-f]{6}$/i.test(favorite.color) || prefs.favorites.some(isFavorite)) return;
         setPrefs({ ...prefs, favorites: [favorite, ...prefs.favorites].slice(0, MAX_FAVORITES) });
     };
     const applyFavorite = (f: FavoritePen) => patch({ tool: 'pencil', penType: f.penType, color: f.color, width: f.width * MM_TO_PX,
-        tipSharpness: prefs.pens[f.penType]?.tipSharpness ?? .5, pressureResponse: prefs.pens[f.penType]?.pressureResponse ?? .65 });
+        tipSharpness: f.tipSharpness ?? prefs.pens[f.penType]?.tipSharpness ?? .5, pressureResponse: f.pressureResponse ?? prefs.pens[f.penType]?.pressureResponse ?? .65 });
     const removeFavorite = (index: number) => setPrefs({ ...prefs, favorites: prefs.favorites.filter((_, i) => i !== index) });
     const color = (value: string) => {
         setHex(value);
@@ -196,7 +190,7 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
     const button = (title: string, Icon: typeof PenTool, action: () => void, active = false, disabled = false) => <button type="button" key={title} data-tone={Icon === Eraser || Icon === Sparkles ? 'rose' : Icon === Highlighter ? 'amber' : Icon === Shapes || Icon === FlaskConical || Icon === Lasso || Icon === Sticker ? 'violet' : Icon === Hand || Icon === BookOpen ? 'teal' : 'blue'} className={`gn-icon ${active ? 'is-active' : ''}`} title={title} aria-label={title} aria-pressed={active ? true : undefined} onClick={action} disabled={disabled}><Icon size={21}/></button>;
     return <div ref={root} data-drawing-toolbar data-tool={config.tool} className={`gn-toolbar ${fixed ? 'gn-fixed' : 'gn-floating'} ${compact ? 'gn-compact gn-notebook' : ''} ${board ? 'gn-board' : ''} ${props.dockSide ? `gn-dock gn-dock-${props.dockSide}` : ''}`} onPointerDown={e => e.stopPropagation()}>
         {compact ? <div className="gn-main gn-notebook-main" role="toolbar" aria-label="Çizim araçları">
-            {button('Kalem (P)', PenTool, () => config.tool === 'pencil' ? toggle('pen') : select('pencil'), config.tool === 'pencil')}
+            {button('Kalem (P)', pen === 'brush' ? Paintbrush : pen === 'ballpoint' ? Pencil : PenTool, () => config.tool === 'pencil' ? toggle('pen') : select('pencil'), config.tool === 'pencil')}
             {button('Fosforlu kalem (H)', Highlighter, () => config.tool === 'highlighter' ? toggle('width') : select('highlighter'), config.tool === 'highlighter')}
             {button('Lazer kalem (G)', Sparkles, () => select('sun'), config.tool === 'sun')}
             {button('Silgi (E)', Eraser, () => config.tool === 'eraser' ? toggle('eraser') : select('eraser'), config.tool === 'eraser')}
@@ -207,6 +201,13 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
             <div className="gn-quick-colors" role="group" aria-label="Hızlı renkler">
                 {prefs.colors.map((c,i) => ({c,i})).filter(({c}) => c.toLowerCase() !== '#ffffff').slice(0,4).map(({c,i}) => <button type="button" key={i} className={`gn-color ${config.color.toLowerCase() === c.toLowerCase() ? 'is-selected' : ''}`} style={{'--ink':c} as React.CSSProperties} aria-label={`Renk ${i+1}: ${c}`} aria-pressed={config.color.toLowerCase() === c.toLowerCase()} onClick={() => { if(config.color.toLowerCase() === c.toLowerCase()) {setSlot(i);setHex(c);toggle('color');} else patch({color:c}); }}><span/></button>)}
             </div>
+            {config.tool === 'pencil' && !props.dockSide && <div className="gn-pen-width-bar" role="group" aria-label="Hızlı kalınlık">
+                {prefs.widths.map((w,i) => <button type="button" key={i} title={`${w} mm`} aria-label={`Kalınlık ${w} mm`}
+                    aria-pressed={Math.abs(config.width-w*MM_TO_PX)<.05}
+                    onClick={() => {patch({width:w*MM_TO_PX});setPanel(null);}}>
+                    <span style={{height: Math.min(16, Math.max(1.5,w*6)), background: config.color}}/>
+                </button>)}
+            </div>}
             {button('Araç ayarları', SlidersHorizontal, () => toggle(config.tool === 'eraser' ? 'eraser' : config.tool === 'lasso' ? 'lasso' : config.tool === 'pencil' ? 'pen' : ['line','arrow','circle','ellipse','rect','triangle','diamond'].includes(config.tool) ? 'shapes' : 'width'))}
             <span className="gn-main-divider"/>
             {button('Geri al', Undo, () => props.onCommand('UNDO_DRAWING'), false, props.canUndo === false)}
@@ -215,7 +216,7 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
         </div> : <>
         <div className="gn-main" role="toolbar" aria-label="Ana çizim araçları">
             {button('Kement (L)', Lasso, () => config.tool === 'lasso' ? toggle('lasso') : select('lasso'), config.tool === 'lasso')}
-            {button('Kalem (P)', PenTool, () => config.tool === 'pencil' ? toggle('pen') : select('pencil'), config.tool === 'pencil')}
+            {button('Kalem (P)', pen === 'brush' ? Paintbrush : pen === 'ballpoint' ? Pencil : PenTool, () => config.tool === 'pencil' ? toggle('pen') : select('pencil'), config.tool === 'pencil')}
             {button('Fosforlu kalem (H)', Highlighter, () => select('highlighter'), config.tool === 'highlighter')}
             {button('Lazer kalem (G)', Sparkles, () => select('sun'), config.tool === 'sun')}
             {button('Silgi (E)', Eraser, () => config.tool === 'eraser' ? toggle('eraser') : select('eraser'), config.tool === 'eraser')}
@@ -239,7 +240,7 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
                 {config.tool === 'pencil' && <div className="gn-group gn-tips">
                     {(['fountain','ballpoint','brush'] as const).map(p => <button type="button" key={p} data-tone={p === 'fountain' ? 'blue' : p === 'ballpoint' ? 'teal' : 'violet'} className={`gn-tip ${pen === p ? 'is-active' : ''}`} aria-label={names[p]} aria-pressed={pen === p} onClick={() => {
                         if (pen === p) toggle('pen');
-                        else patch({penType:p, tipSharpness:prefs.pens[p]?.tipSharpness ?? .5, pressureResponse:prefs.pens[p]?.pressureResponse ?? .65});
+                        else choosePen(p);
                     }}>{p === 'fountain' ? <PenTool/> : p === 'ballpoint' ? <Pencil/> : <Paintbrush/>}{pen === p && <ChevronDown size={13}/>}</button>)}
                 </div>}
                 {config.tool === 'highlighter' && <button type="button" className="gn-tip is-active" aria-label="Fosforlu kalem ayarları" onClick={() => { setSlot(0); toggle('width'); }}><Highlighter/><ChevronDown size={13}/></button>}
@@ -274,7 +275,7 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
             {props.onZoomOut && <div className="gn-zoom">{button('Uzaklaştır', Minus, () => props.onZoomOut?.())}<button type="button" onClick={props.onZoomReset}>%{Math.round((props.zoom ?? 1)*100)}</button>{button('Yakınlaştır', Plus, () => props.onZoomIn?.())}{props.onZoomFit && button('Sayfaya sığdır', Scan, props.onZoomFit)}</div>}
         </div>}
         {compact && props.onZoomOut && <div className="gn-zoom">{button('Uzaklaştır', Minus, () => props.onZoomOut?.())}<button type="button" aria-label="Yakınlaştırmayı sıfırla" onClick={props.onZoomReset}>%{Math.round((props.zoom ?? 1)*100)}</button>{button('Yakınlaştır', Plus, () => props.onZoomIn?.())}{props.onZoomFit && button('Sayfaya sığdır', Scan, props.onZoomFit)}</div>}
-        {panel && panel !== 'library' && panel !== 'lab' && panel !== 'elements' && <div className="gn-popover" role="dialog" aria-label="Araç ayarları"><div className="gn-popover-heading"><b>{({ pen: 'Kalem', lasso: 'Kement', eraser: 'Silgi', color: 'Renk paleti', width: 'Çizgi kalınlığı', page: 'Sayfa ve yazma', shapes: 'Şekiller', more: 'Diğer çizim araçları' })[panel]}</b><button type="button" onClick={() => setPanel(null)} aria-label="Ayarları kapat"><X size={17}/></button></div>
+        {panel && panel !== 'library' && panel !== 'lab' && panel !== 'elements' && <div className="gn-popover" data-panel={panel} role="dialog" aria-label="Araç ayarları"><div className="gn-popover-heading"><b>{({ pen: 'Kalem özellikleri', lasso: 'Kement', eraser: 'Silgi', color: 'Renk paleti', width: 'Çizgi kalınlığı', page: 'Sayfa ve yazma', shapes: 'Şekiller', more: 'Diğer çizim araçları' })[panel]}</b><button type="button" onClick={() => setPanel(null)} aria-label="Ayarları kapat"><X size={17}/></button></div>
             {panel === 'more' && <div className="gn-more-tools">
                 {props.dockSide && <><button type="button" onClick={() => select('text')}><Type/>Metin</button><button type="button" disabled={props.canRedo === false} onClick={() => props.onCommand('REDO_DRAWING')}><Redo/>İleri al</button></>}
                 {props.onInsertElement && <button type="button" onClick={() => setPanel('elements')}><Sticker/>Öğeler</button>}
@@ -285,20 +286,44 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
                 <button type="button" onClick={() => setPanel('page')}><Grid2X2/>Sayfa ve yazma</button>
                 <button type="button" onClick={() => {setSlot(0);setHex(config.color);setPanel('color');}}><SlidersHorizontal/>Renk paleti</button>
             </div>}
-            {compact && (panel === 'pen' || panel === 'width' || panel === 'shapes') && <div className="gn-quick-widths" role="group" aria-label="Üç hızlı kalınlık">
+            {compact && (panel === 'width' || panel === 'shapes') && <div className="gn-quick-widths" role="group" aria-label="Üç hızlı kalınlık">
                 {prefs.widths.map((w,i) => <button type="button" key={i} className={Math.abs(config.width-w*MM_TO_PX)<.05 ? 'is-active' : ''} aria-pressed={Math.abs(config.width-w*MM_TO_PX)<.05} onClick={() => {patch({width:w*MM_TO_PX});setSlot(i);}}><span style={{height:Math.max(2,w*8)}}/>{w} mm</button>)}
             </div>}
             {panel === 'pen' && <>
-                <div className="gn-pen-tabs">{(['fountain', 'ballpoint', 'brush'] as const).map(p => <button type="button" className={pen === p ? 'is-active' : ''} key={p} onClick={() => patch({ tool: 'pencil', penType: p, tipSharpness: prefs.pens[p]?.tipSharpness ?? .5, pressureResponse: prefs.pens[p]?.pressureResponse ?? .65 })}><PenTool size={22}/>{names[p]}</button>)}</div>
-                <InkPreview pen={pen} width={Math.max(.8, config.width)} color={config.color} sharpness={config.tipSharpness ?? .5} sensitivity={config.pressureResponse ?? .65}/>
-                <p>{pen === 'ballpoint' ? 'Sabit genişlik. Net ve dengeli el yazısı.' : pen === 'fountain' ? 'Açılı uç. Hıza, basınca ve kalem eğimine duyarlı.' : 'Dinamik basınç. Dolgun vuruşlar ve ince bitişler.'}</p>
+                <div className="gn-pen-tabs" role="group" aria-label="Kalem türü">
+                    {(['ballpoint', 'fountain', 'brush'] as const).map(type => {
+                        const Icon = type === 'fountain' ? PenTool : type === 'brush' ? Paintbrush : Pencil;
+                        return <button type="button" key={type} aria-pressed={pen === type}
+                            className={pen === type ? 'is-active' : ''} onClick={() => choosePen(type)}>
+                            <Icon size={21}/>{names[type]}
+                        </button>;
+                    })}
+                </div>
+                <PenPractice config={config} pen={pen}/>
+                <div className="gn-ink-swatches" role="group" aria-label="Mürekkep rengi">
+                    {prefs.colors.map((c,i) => <button key={i} type="button" style={{'--ink': c} as React.CSSProperties}
+                        aria-label={`Mürekkep ${c}`} aria-pressed={c.toLowerCase() === config.color.toLowerCase()}
+                        onClick={() => patch({color:c})}><span/></button>)}
+                    <label title="Özel mürekkep rengi"><input type="color" aria-label="Özel mürekkep rengi"
+                        value={config.color} onChange={e => patch({ color: e.target.value })}/></label>
+                </div>
+                <div className="gn-quick-widths" role="group" aria-label="Üç hızlı kalınlık">
+                    {prefs.widths.map((w,i) => <button type="button" key={i} aria-pressed={Math.abs(config.width-w*MM_TO_PX)<.05}
+                        onClick={() => patch({width:w*MM_TO_PX})}><span style={{height:Math.max(1.5,w*6)}}/>{w} mm</button>)}
+                </div>
                 <Range label="Çizgi kalınlığı" min={.1} max={5} step={.05} unit=" mm" value={config.width / MM_TO_PX} onChange={w => patch({ width: w * MM_TO_PX })}/>
-                {pen === 'fountain' && <Range label="Uç keskinliği" value={(config.tipSharpness ?? .5) * 100} onChange={v => brushSetting({ tipSharpness: v / 100 })}/>}
-                {pen !== 'ballpoint' && <Range label="Basınç duyarlılığı" value={(config.pressureResponse ?? .65) * 100} onChange={v => brushSetting({ pressureResponse: v / 100 })}/>}
+                {pen === 'fountain' && <Range label="Uç keskinliği" value={(config.tipSharpness ?? .5) * 100} onChange={v => patch({ tipSharpness: v / 100 })}/>}
+                {pen !== 'ballpoint' && <Range label="Basınç duyarlılığı" value={(config.pressureResponse ?? .65) * 100} onChange={v => patch({ pressureResponse: v / 100 })}/>}
+                <span className="gn-section-label">Titreme düzeltme</span>
+                <div className="gn-options gn-segmented" role="radiogroup" aria-label="Titreme düzeltme">
+                    {([['natural', 'Doğal'], ['smooth', 'Dengeli'], ['calligraphy', 'Güçlü']] as const).map(([level, label]) =>
+                        <button type="button" role="radio" key={level} aria-checked={(config.streamlineLevel ?? 'smooth') === level}
+                            className={(config.streamlineLevel ?? 'smooth') === level ? 'is-active' : ''} onClick={() => inkSetting({ streamlineLevel: level })}>{label}</button>)}
+                </div>
                 <div className="gn-favorites" role="group" aria-label="Favori kalemler">
                     <span className="gn-section-label">Favori kalemler</span>
                     <div>
-                        {prefs.favorites.map((f, i) => <span className="gn-favorite-slot" key={`${f.penType}-${f.color}-${f.width}`}>
+                        {prefs.favorites.map((f, i) => <span className="gn-favorite-slot" key={`${f.penType}-${f.color}-${f.width}-${i}`}>
                             <button type="button" className={`gn-favorite ${isFavorite(f) ? 'is-active' : ''}`} aria-pressed={isFavorite(f)}
                                 aria-label={`${names[f.penType]}, ${f.width} mm, ${f.color}`} title={`${names[f.penType]} · ${f.width} mm`} onClick={() => applyFavorite(f)}>
                                 <span style={{ '--ink': f.color, height: Math.max(3, Math.min(14, f.width * 6)) } as React.CSSProperties}/>
@@ -309,13 +334,12 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
                             disabled={prefs.favorites.some(isFavorite)} aria-label="Bu kalemi favorilere ekle" title="Bu kalemi favorilere ekle"><Plus size={18}/></button>}
                     </div>
                 </div>
-                <span className="gn-section-label">Yazma hassasiyeti</span>
-                <div className="gn-options gn-segmented" role="radiogroup" aria-label="Titreme düzeltme">
-                    {([['natural', 'Doğal'], ['smooth', 'Dengeli'], ['calligraphy', 'Güçlü']] as const).map(([level, label]) =>
-                        <button type="button" role="radio" key={level} aria-checked={(config.streamlineLevel ?? 'smooth') === level}
-                            className={(config.streamlineLevel ?? 'smooth') === level ? 'is-active' : ''} onClick={() => inkSetting({ streamlineLevel: level })}>{label}</button>)}
-                </div>
-                <p>Güçlü düzeltme, akıllı tahtada el ve kalem titremesini en çok azaltır.</p>
+                <details className="gn-ink-details">
+                <summary>Dokunma ve yazma ayarları</summary>
+                {props.onZoomOut && <label className="gn-toggle">Parmakla kaydır, kalemle yaz<input type="checkbox" checked={config.fingerPan ?? false}
+                    onChange={e => inkSetting({ fingerPan: e.target.checked })}/></label>}
+                <label className="gn-toggle">Avuç içi reddi<input type="checkbox" checked={config.palmRejection ?? true} onChange={e => inkSetting({ palmRejection: e.target.checked })}/></label>
+                <span className="gn-section-label">Giriş cihazı</span>
                 <div className="gn-options gn-segmented" role="radiogroup" aria-label="Akıllı tahta modu">
                     {([['auto', 'Otomatik'], ['on', 'Tahta'], ['off', 'Tablet']] as const).map(([mode, label]) =>
                         <button type="button" role="radio" key={mode} aria-checked={(config.boardMode ?? 'auto') === mode}
@@ -324,8 +348,9 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
                 <label className="gn-toggle">Düşük gecikmeli mürekkep<input type="checkbox" checked={config.lowLatencyInk !== false} onChange={e => inkSetting({ lowLatencyInk: e.target.checked })}/></label>
                 <p>{config.lowLatencyInk === false ? 'Kapalı: mürekkep standart ekran yenilemesiyle çizilir.' : delegatedInkSupported()
                     ? 'Açık: kalem ucundaki iz işletim sistemi tarafından hızlandırılıyor.' : 'Açık: hızlı çizim yüzeyi kullanılıyor. İşletim sistemi hızlandırması bu tarayıcıda yok.'}</p>
-                <label className="gn-toggle">Çiz ve bekle<input type="checkbox" checked={config.snapShapes ?? true} onChange={e => patch({ snapShapes: e.target.checked })}/></label>
-                <label className="gn-toggle">Karalayarak sil<input type="checkbox" checked={config.smartScribbleErase ?? true} onChange={e => patch({ smartScribbleErase: e.target.checked })}/></label>
+                <label className="gn-toggle">Çiz ve bekle<input type="checkbox" checked={config.snapShapes ?? true} onChange={e => inkSetting({ snapShapes: e.target.checked })}/></label>
+                <label className="gn-toggle">Karalayarak sil<input type="checkbox" checked={config.smartScribbleErase ?? true} onChange={e => inkSetting({ smartScribbleErase: e.target.checked })}/></label>
+                </details>
             </>}
             {panel === 'color' && <><div className="gn-palette">{pastel.map(c => <button type="button" key={c} style={{ background: c }} title={c} aria-label={c} onClick={() => color(c)}/>)}</div><label className="gn-hex">HEX<input value={hex} onChange={e => color(e.target.value)} maxLength={7} aria-invalid={!/^#[0-9a-f]{6}$/i.test(hex)}/><input type="color" value={prefs.colors[slot]} onChange={e => color(e.target.value)} aria-label="Özel renk"/></label><p>{slot + 1}. hızlı renk slotu düzenleniyor.</p></>}
             {panel === 'width' && <><Range label={`${slot + 1}. kalınlık slotu`} min={.1} max={5} step={.05} unit=" mm" value={prefs.widths[slot]} onChange={w => { const widths = [...prefs.widths]; widths[slot] = w; setPrefs({ ...prefs, widths }); patch({ width: w * MM_TO_PX }); }}/><p>1 mm = {MM_TO_PX.toFixed(2)} sayfa pikseli. Görünüm yakınlaştırması çizgi boyutunu değiştirmez.</p></>}
@@ -343,9 +368,9 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
             </>}
             {panel === 'shapes' && <><label className="gn-toggle">Şekli doldur<input type="checkbox" checked={config.fillEnabled ?? false} onChange={e => patch({fillEnabled:e.target.checked})}/></label><div className="gn-options">{([['line', 'Çizgi'], ['circle', 'Daire'], ['ellipse', 'Elips'], ['triangle', 'Üçgen'], ['rect', 'Dikdörtgen'], ['arrow', 'Ok'], ['diamond', 'Eşkenar dörtgen']] as const).map(([t, n]) => <button type="button" key={t} onClick={() => {setLastShape(t);select(t);}}>{n}</button>)}</div></>}
             {panel === 'page' && <>
-                <label className="gn-toggle">Avuç içi reddi<input type="checkbox" checked={config.palmRejection ?? true} onChange={e => patch({ palmRejection: e.target.checked })}/></label>
-                <label className="gn-toggle">Çiz ve bekle<input type="checkbox" checked={config.snapShapes ?? true} onChange={e => patch({ snapShapes: e.target.checked })}/></label>
-                <label className="gn-toggle">Karalayarak sil<input type="checkbox" checked={config.smartScribbleErase ?? true} onChange={e => patch({ smartScribbleErase: e.target.checked })}/></label>
+                <label className="gn-toggle">Avuç içi reddi<input type="checkbox" checked={config.palmRejection ?? true} onChange={e => inkSetting({ palmRejection: e.target.checked })}/></label>
+                <label className="gn-toggle">Çiz ve bekle<input type="checkbox" checked={config.snapShapes ?? true} onChange={e => inkSetting({ snapShapes: e.target.checked })}/></label>
+                <label className="gn-toggle">Karalayarak sil<input type="checkbox" checked={config.smartScribbleErase ?? true} onChange={e => inkSetting({ smartScribbleErase: e.target.checked })}/></label>
                 {props.onPaperChange && <label className="gn-hex">Kağıt<select value={props.paper} onChange={e => props.onPaperChange?.(e.target.value as PaperStyle)}>{[['blank', 'Boş'], ['grid', 'Kareli'], ['lined', 'Çizgili'], ['dotted', 'Noktalı'], ['graph_mm', 'Milimetrik']].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
                 {props.onBgColorChange && <label className="gn-hex">Kağıt rengi<input type="color" value={props.bgColor ?? '#ffffff'} onChange={e => props.onBgColorChange?.(e.target.value)}/></label>}
                 <div className="gn-options"><button type="button" className={config.ruler ? 'is-active' : ''} onClick={() => patch({ ruler: config.ruler ? null : 'ruler' })}><Ruler size={16}/> Cetvel</button>{props.onInsertImages && <button type="button" disabled={props.isInsertingImage} onClick={() => file.current?.click()}><ImagePlus size={16}/> Görsel ekle</button>}{props.onScreenshot && <button type="button" onClick={props.onScreenshot}><Camera size={16}/> Ekran görüntüsü</button>}{props.setShowWhiteboard && <button type="button" onClick={() => props.setShowWhiteboard?.(!props.showWhiteboard)}>Beyaz tahta</button>}</div>

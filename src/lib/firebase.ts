@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { initializeApp } from 'firebase/app';
 import {
     initializeFirestore,
@@ -122,7 +123,7 @@ export interface FirestoreHandler<T extends { id: string }> {
 export function useFirestore<T extends { id: string }>(
     collectionName: string
 ): FirestoreHandler<T> {
-    return {
+    return useMemo<FirestoreHandler<T>>(() => ({
         sync: (onUpdate, onError) => {
             const q = query(
                 collection(db, collectionName),
@@ -152,7 +153,7 @@ export function useFirestore<T extends { id: string }>(
             const docRef = doc(db, collectionName, id);
             await deleteDoc(docRef);
         },
-    };
+    }), [collectionName]);
 }
 
 /** Tek bir dokümanı id ile okur; yoksa null döner. */

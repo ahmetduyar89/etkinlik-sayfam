@@ -1,18 +1,7 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 
-interface PromptOptions {
-    title?: string;
-    message?: string;
-    placeholder?: string;
-    defaultValue?: string;
-    confirmLabel?: string;
-    cancelLabel?: string;
-}
-
-type Prompt = (opts: PromptOptions) => Promise<string | null>;
-
-const PromptContext = createContext<Prompt | null>(null);
+import { PromptContext, type Prompt, type PromptOptions } from './usePrompt';
 
 export function PromptDialogProvider({ children }: { children: React.ReactNode }) {
     const [state, setState] = useState<PromptOptions | null>(null);
@@ -113,11 +102,4 @@ export function PromptDialogProvider({ children }: { children: React.ReactNode }
             </AnimatePresence>
         </PromptContext.Provider>
     );
-}
-
-export function usePrompt(): Prompt {
-    const ctx = useContext(PromptContext);
-    if (!ctx)
-        throw new Error('usePrompt must be used within a PromptDialogProvider');
-    return ctx;
 }

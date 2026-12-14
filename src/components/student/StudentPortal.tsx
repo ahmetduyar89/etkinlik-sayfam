@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Clock, Pencil, User, Zap } from 'lucide-react';
+import { testDeadline, remainingSeconds } from '../../utils/testTimer';
 import { cn } from '../../utils/cn';
 import { FullscreenToggle } from '../common/FullscreenToggle';
 import { getFormattedHtml } from '../../utils/format-html';
@@ -20,7 +21,7 @@ import { DnaGeneticsTool } from '../tools/DnaGeneticsTool';
 import { MoleculeBuilderTool } from '../tools/MoleculeBuilderTool';
 import { LinearGraphTool } from '../tools/LinearGraphTool';
 import { MathFormulaTool } from '../tools/MathFormulaTool';
-import { useToast } from '../common/ToastProvider';
+import { useToast } from '../common/useToast';
 import { useSurfaceTint } from '../../utils/surfaceTint';
 import type { Activity, DrawConfig, DrawingCanvasHandle, Submission } from '../../types';
 
@@ -33,7 +34,8 @@ export function StudentPortal({ act }: StudentPortalProps) {
     const assignmentId = new URLSearchParams(location.search).get('assignmentId') || undefined;
     const pendingAnswers = React.useRef<Promise<unknown>>(Promise.resolve());
     const submissionSaved = React.useRef(false);
-    const timerSubmitAttempted = React.useRef(false);
+    const [deadline, setDeadline] = useState<number | null>(null);
+    const submitting = React.useRef(false);
     const latestAnswers = React.useRef<Record<string, unknown>>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [name, setName] = useState('');
@@ -82,15 +84,21 @@ export function StudentPortal({ act }: StudentPortalProps) {
     }, []);
 
     useEffect(() => {
-        if (isStarted && act.is_test && act.has_timer && act.duration_minutes) {
-            const mins = Number(act.duration_minutes);
-            if (Number.isFinite(mins) && mins > 0) setTimeLeft(mins * 60);
-        }
-    }, [isStarted, act]);
+        if (deadline === null || isFinished) return;
+        const tick = () => setTimeLeft(remainingSeconds(deadline, Date.now()));
+        tick();
+        const timer = window.setInterval(tick, 1000);
+        document.addEventListener('visibilitychange', tick);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', tick);
+        };
+    }, [deadline, isFinished]);
 
     const handleSubmit = React.useCallback(async () => {
-        if (isFinished || isSubmitting) return;
+        if (isFinished || submitting.current) return;
         if (!navigator.onLine) { toast.error('Sonucu kaydetmek için internete bağlanın.'); return; }
+        submitting.current = true;
         setIsSubmitting(true);
         try {
             await pendingAnswers.current.catch(() => undefined);
@@ -103,19 +111,16 @@ export function StudentPortal({ act }: StudentPortalProps) {
         } catch (err) {
             console.error('Submission update error:', err);
             toast.error('Sonuç kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.');
-        } finally { setIsSubmitting(false); }
-    }, [isFinished, isSubmitting, submissionId, submissionsHandler, toast, assignmentId]);
+        } finally { submitting.current = false; setIsSubmitting(false); }
+    }, [isFinished, submissionId, submissionsHandler, toast, assignmentId]);
 
     useEffect(() => {
-        if (act.is_test && timeLeft === 0 && !isFinished && !timerSubmitAttempted.current) { timerSubmitAttempted.current = true; void handleSubmit(); }
-        if (act.is_test && timeLeft !== null && timeLeft > 0 && !isFinished) {
-            const timer = window.setInterval(
-                () => setTimeLeft((prev) => (prev !== null ? prev - 1 : null)),
-                1000
-            );
-            return () => window.clearInterval(timer);
-        }
-    }, [timeLeft, isFinished, act.is_test, handleSubmit]);
+        if (timeLeft !== 0 || isFinished) return;
+        const retry = () => void handleSubmit();
+        retry();
+        window.addEventListener('online', retry);
+        return () => window.removeEventListener('online', retry);
+    }, [timeLeft, isFinished, handleSubmit]);
 
     const [formattedHtml, setFormattedHtml] = useState<string>('');
     const [isLoadingContent, setIsLoadingContent] = useState(true);
@@ -166,6 +171,7 @@ export function StudentPortal({ act }: StudentPortalProps) {
                 setIframeHeight(data.height as number);
             }
             if (data?.type === 'SIM_ANSWER' && submissionId && !submissionSaved.current) {
+                if (submitting.current || (deadline !== null && Date.now() >= deadline)) return;
                 if (!data.data || typeof data.data !== 'object' || Array.isArray(data.data)) return;
                 latestAnswers.current = data.data as Record<string, unknown>;
                 const answers = latestAnswers.current;
@@ -181,7 +187,7 @@ export function StudentPortal({ act }: StudentPortalProps) {
         };
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [submissionId, submissionsHandler, toast]);
+    }, [deadline, submissionId, submissionsHandler, toast]);
 
     const handleToolbarCommand = (type: string) => {
         if (type === 'UNDO_DRAWING') canvasRef.current?.undo();
@@ -212,6 +218,7 @@ export function StudentPortal({ act }: StudentPortalProps) {
             });
             if (isMountedRef.current) {
                 setSubmissionId(res.id);
+                if (act.has_timer) setDeadline(testDeadline(act.duration_minutes, Date.now()));
                 setIsStarted(true);
             }
         } catch (err) {
@@ -222,7 +229,7 @@ export function StudentPortal({ act }: StudentPortalProps) {
         }
     };
 
-    if (identityLoading && act.is_test) return <div className="p-8 text-center">Öğrenci oturumu kontrol ediliyor…</div>;
+    if (identityLoading && (act.is_test || assignmentId)) return <div className="p-8 text-center">Öğrenci oturumu kontrol ediliyor…</div>;
     if ((assignmentId || act.is_test && !auth.currentUser) && !student) return <StudentIdentityGate title="Etkinlik öğrenci girişi" />;
 
     if (isFinished) {
@@ -247,6 +254,14 @@ export function StudentPortal({ act }: StudentPortalProps) {
         );
     }
 
+    if (timeLeft === 0 || submissionSaved.current) {
+        return <main className="flex min-h-[100svh] flex-col items-center justify-center gap-4 p-6 text-center">
+            <h1 className="text-xl font-bold">{timeLeft === 0 ? 'Süreniz doldu' : 'Cevaplarınız kaydedildi'}</h1>
+            <p role="status">{isSubmitting ? 'Sonuç gönderiliyor…' : 'Sonuç gönderilemedi. Bağlantınızı kontrol edip tekrar deneyin.'}</p>
+            <button disabled={isSubmitting} onClick={() => void handleSubmit()} className="rounded-xl bg-indigo-600 px-5 py-3 text-white disabled:opacity-50">Tekrar gönder</button>
+        </main>;
+    }
+
     if (!isStarted) {
         return (
             <div className="min-h-[100svh] bg-slate-50 flex items-center justify-center p-4">
@@ -267,7 +282,7 @@ export function StudentPortal({ act }: StudentPortalProps) {
                             {act.title}
                         </h1>
                         <p className="text-slate-500 text-sm font-medium">
-                            Başlamadan önce lütfen adınızı girin
+                            {student ? 'Test sonucunuz aşağıdaki adla kaydedilecek.' : 'Başlamadan önce lütfen adınızı girin'}
                         </p>
                     </div>
                     <div className="space-y-4">

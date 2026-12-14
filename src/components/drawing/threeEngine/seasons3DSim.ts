@@ -203,7 +203,7 @@ export function renderSeasons3D(k: Ctx) {
     }
 }
 
-export const SEASONS_3D_CONTROLS = (r: Rect, o: MathObject): SimControl[] => {
+export const SEASONS_3D_CONTROLS = (r: Rect, _o: MathObject): SimControl[] => {
     return [
         {
             id: 'rotate',
