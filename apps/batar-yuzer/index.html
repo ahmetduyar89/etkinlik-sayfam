@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batar mı, Yüzer mi? | Atölye</title>
+<meta name="description" content="Tahmin et ve dene: nesneleri suya bırak, hamurdan kayık yap, tuzlu suda yumurtayı yüzdür.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛟</text></svg>">
+<link rel="stylesheet" href="/shared/ilkokul.css">
+<style>
+  :root { --ik-accent: #0284c7; --ik-accent-2: #22d3ee; --ik-bg: #f0f9ff; --water-top: 34%; }
+
+  /* ── Su tankı ── */
+  .tank {
+    position: relative; height: 380px; border-radius: 10px 10px 26px 26px; overflow: hidden;
+    border: 5px solid #bae6fd; border-top-width: 0; background: linear-gradient(#ffffff, #f0f9ff);
+    box-shadow: inset 0 -6px 0 rgba(2,132,199,.08);
+  }
+  .tank .water {
+    position: absolute; left: 0; right: 0; bottom: 0; top: var(--water-top);
+    background: linear-gradient(180deg, rgba(56,189,248,.55), rgba(2,132,199,.72));
+    transition: background .6s;
+  }
+  .tank .water::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 12px; background: radial-gradient(ellipse at 50% 0, rgba(255,255,255,.75), transparent 70%); background-size: 60px 12px; animation: wave 3s linear infinite; }
+  @keyframes wave { to { background-position: 60px 0; } }
+  .tank .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: repeating-linear-gradient(90deg, #fde68a 0 10px, #fcd34d 10px 20px); opacity: .8; }
+  .tank .mark { position: absolute; right: 10px; top: calc(var(--water-top) - 22px); font-size: 12px; font-weight: 800; color: #0369a1; }
+
+  .obj { position: absolute; width: 60px; height: 60px; display: grid; place-items: center; font-size: 46px; line-height: 1; z-index: 3; transition: top 1s cubic-bezier(.3,.7,.4,1); filter: drop-shadow(0 3px 2px rgba(0,0,0,.18)); }
+  .obj.fast { transition: top .45s cubic-bezier(.5,0,1,.6); }
+  .obj.slow { transition: top 2.2s cubic-bezier(.2,.6,.3,1); }
+  .obj.bob { animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(4px) rotate(3deg); } }
+  .obj .tag { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 800; white-space: nowrap; background: rgba(255,255,255,.9); color: var(--ik-ink); padding: 1px 6px; border-radius: 8px; }
+  .peeled { filter: saturate(.55) brightness(1.15) drop-shadow(0 3px 2px rgba(0,0,0,.18)); }
+  .splash { position: absolute; top: var(--water-top); width: 90px; height: 22px; margin: -11px 0 0 -15px; border-radius: 50%; border: 3px solid rgba(255,255,255,.95); z-index: 4; animation: splash .7s ease-out forwards; pointer-events: none; }
+  @keyframes splash { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+  .bubble { position: absolute; width: 8px; height: 8px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); z-index: 2; animation: up 1.4s ease-in forwards; pointer-events: none; }
+  @keyframes up { to { transform: translateY(-120px); opacity: 0; } }
+
+  /* ── Raf ── */
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+  .item {
+    border: 2px solid var(--ik-line); background: #fff; border-radius: 16px; padding: 8px 4px 6px; position: relative;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 800; font-size: 12.5px; line-height: 1.15;
+    box-shadow: 0 3px 0 var(--ik-line); transition: transform .12s, border-color .12s;
+  }
+  .item:hover { transform: translateY(-2px); border-color: var(--ik-accent-2); }
+  .item .e { font-size: 32px; line-height: 1.1; }
+  .item.on { border-color: var(--ik-accent); background: #e0f2fe; box-shadow: 0 3px 0 #bae6fd; }
+  .item.used { opacity: .5; }
+  .item .res { position: absolute; top: -8px; right: -6px; font-size: 15px; }
+
+  .stage { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; min-height: 70px; }
+  .stage .cur { font-size: 52px; width: 70px; height: 70px; display: grid; place-items: center; background: #fff; border: 3px dashed #bae6fd; border-radius: 20px; }
+  .stage .cur-name { font-family: 'Baloo 2'; font-size: 24px; font-weight: 800; }
+  .predict { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .predict .ik-choice { font-size: 18px; }
+  .predict .ik-choice.sel { border-color: var(--ik-accent); background: #e0f2fe; }
+  .why { background: #fefce8; border: 2px solid #fde68a; border-radius: 16px; padding: 12px 14px; margin-top: 12px; display: none; }
+  .why.show { display: block; animation: ik-in .35s ease; }
+  .why b { color: #92400e; }
+
+  table.log { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.log th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ik-soft); padding: 6px 6px; border-bottom: 2px solid var(--ik-line); }
+  table.log td { padding: 6px; border-bottom: 1px solid var(--ik-line); }
+  table.log td.ok { color: var(--ik-ok); font-weight: 800; }
+  table.log td.no { color: var(--ik-bad); font-weight: 800; }
+  .score { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+
+  /* ── Hamur kayık ── */
+  .dough { position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; transition: top 1.6s cubic-bezier(.25,.7,.35,1); }
+  .dough svg { display: block; overflow: visible; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { border: 2px solid var(--ik-line); background: #fff; border-radius: 14px; padding: 8px 12px; font-weight: 800; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .seg button.on { background: var(--ik-accent); border-color: var(--ik-accent); color: #fff; }
+  .stepper { display: inline-flex; align-items: center; gap: 8px; }
+  .stepper button { width: 44px; height: 44px; border-radius: 14px; border: 2px solid var(--ik-line); background: #fff; font-size: 22px; font-weight: 800; }
+  .stepper output { font-family: 'Baloo 2'; font-size: 30px; font-weight: 800; min-width: 40px; text-align: center; }
+
+  /* ── Tuzlu su ── */
+  .glass-wrap { display: flex; justify-content: center; }
+  .glass { position: relative; width: 220px; height: 330px; border: 6px solid #cbd5e1; border-top: 0; border-radius: 0 0 40px 40px; background: rgba(255,255,255,.6); overflow: hidden; }
+  .glass .water { position: absolute; left: 0; right: 0; bottom: 0; top: 14%; background: linear-gradient(180deg, rgba(125,211,252,.55), rgba(14,165,233,.6)); transition: background .6s; }
+  .glass .egg { position: absolute; left: 50%; width: 70px; height: 70px; margin-left: -35px; display: grid; place-items: center; font-size: 60px; transition: top 1.8s cubic-bezier(.25,.7,.35,1); z-index: 3; }
+  .salt { position: absolute; width: 5px; height: 5px; background: #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.08); z-index: 4; animation: fall 1.4s ease-in forwards; }
+  @keyframes fall { to { transform: translateY(300px); opacity: 0; } }
+  .spoons { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 12px; min-height: 30px; font-size: 22px; }
+  .gauge { height: 18px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 6px; }
+  .gauge i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7dd3fc, #0284c7); transition: width .5s; border-radius: 999px; }
+
+  #print-sheet { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 14mm; }
+    body { background: #fff !important; }
+    body > *:not(#print-sheet) { display: none !important; }
+    #print-sheet { display: block; color: #000; font-family: 'Nunito', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #print-sheet h1 { font-family: 'Baloo 2', sans-serif; font-size: 26pt; color: #0369a1; text-align: center; margin: 0 0 2mm; }
+    #print-sheet p { text-align: center; margin: 0 0 6mm; font-size: 12pt; }
+    #print-sheet table { width: 100%; border-collapse: collapse; font-size: 12pt; }
+    #print-sheet th, #print-sheet td { border: 1.5px solid #64748b; padding: 2.4mm 3mm; text-align: left; }
+    #print-sheet th { background: #e0f2fe; }
+    #print-sheet td.e { font-size: 18pt; width: 14mm; text-align: center; }
+    #print-sheet .box { display: inline-block; width: 5mm; height: 5mm; border: 1.5px solid #000; vertical-align: middle; margin-right: 2mm; }
+    #print-sheet .foot { margin-top: 8mm; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<header class="ik-top">
+  <div class="ik-brand">
+    <div class="ik-logo">🛟</div>
+    <div><h1>Batar mı, Yüzer mi?</h1><p>Tahmin et, dene, gözle</p></div>
+  </div>
+  <nav class="ik-tabs" role="tablist">
+    <button class="ik-tab" data-tab="dene"><span class="e">🧪</span>Tahmin Et ve Dene</button>
+    <button class="ik-tab" data-tab="kayik"><span class="e">⛵</span>Hamur Kayık</button>
+    <button class="ik-tab" data-tab="tuz"><span class="e">🥚</span>Tuzlu Su</button>
+  </nav>
+  <span class="ik-stars">⭐ <span id="ik-stars">0</span></span>
+</header>
+
+<main class="ik-main">
+  <!-- ═════════ TAHMİN ET VE DENE ═════════ -->
+  <section class="ik-panel" data-panel="dene">
+    <div class="ik-head">
+      <div><h2>Tahmin Et ve Dene</h2><p>Raftan bir nesne seç. Önce <b>tahmin et</b>: batar mı, yüzer mi? Sonra suya bırak ve ne olduğunu gör.</p></div>
+      <button class="ik-btn ghost small" id="print-form">🖨️ Gözlem formu yazdır</button>
+    </div>
+    <div class="ik-grid two">
+      <div class="ik-card">
+        <div class="stage">
+          <div class="cur" id="cur">❔</div>
+          <div style="flex:1;min-width:160px">
+            <div class="cur-name" id="cur-name">Bir nesne seç</div>
+            <div class="ik-muted" id="cur-hint">Aşağıdaki raftan bir nesneye dokun.</div>
+          </div>
+        </div>
+        <div class="predict" id="predict">
+          <button class="ik-choice" data-p="yuzer" disabled>🛟 Yüzer</button>
+          <button class="ik-choice" data-p="batar" disabled>⚓ Batar</button>
+        </div>
+        <div class="ik-row" style="margin-top:12px">
+          <button class="ik-btn" id="drop" disabled>💧 Suya bırak</button>
+          <button class="ik-btn ghost small" id="empty">🫗 Tankı boşalt</button>
+        </div>
+        <div class="why" id="why"></div>
+        <div class="ik-label" style="margin:16px 0 10px">Raf</div>
+        <div class="shelf" id="shelf"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="ik-card" style="padding:14px">
+          <div class="tank" id="tank"><div class="water"></div><div class="floor"></div><div class="mark">su yüzeyi</div></div>
+        </div>
+        <div class="ik-card">
+          <div class="score"><span class="ik-chip" id="sc-done">0 deney</span><span class="ik-chip" id="sc-ok">0 doğru tahmin</span></div>
+          <table class="log"><thead><tr><th>Nesne</th><th>Tahminim</th><th>Sonuç</th><th></th></tr></thead><tbody id="log"></tbody></table>
+          <p class="ik-muted" id="log-empty" style="margin:10px 0 0">Henüz deney yapmadın.</p>
+        </div>
+        <div class="ik-card" style="background:#f0fdf4;border-color:#bbf7d0">
+          <h3 style="font-size:20px;margin-bottom:6px">🔎 Bilim köşesi</h3>
+          <p style="margin:0">Bir şeyin batıp batmaması <b>büyüklüğüne</b> değil, ne kadar <b>sıkı (yoğun)</b> olduğuna bağlıdır. Koca bir tahta kütük yüzer ama minicik bir ataş batar! İçinde <b>hava</b> olan şeyler de genellikle yüzer.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════ HAMUR KAYIK ═════════ -->
+  <section class="ik-panel" data-panel="kayik">
+    <div class="ik-head"><div><h2>Hamur Kayık</h2><p>Aynı oyun hamuru top olunca batar. Peki ona kayık şekli verirsek ne olur? Sonra kayığa bilye yükle: kaç tanesini taşıyabilir?</p></div></div>
+    <div class="ik-grid two">
+      <div class="ik-card" style="padding:14px">
+        <div class="tank" id="tank2"><div class="water"></div><div class="floor"></div><div class="dough" id="dough"></div></div>
+      </div>
+      <div class="ik-card" style="display:flex;flex-direction:column;gap:16px">
+        <div>
+          <div class="ik-label" style="margin-bottom:8px">1 · Hamura şekil ver</div>
+          <div class="seg" id="shape">
+            <button data-s="top" class="on">⚪ Top</button>
+            <button data-s="yassi">🥞 Yassı</button>
+            <button data-s="kayik">⛵ Kayık</button>
+          </div>
+        </div>
+        <div>
+          <div class="ik-label" style="margin-bottom:8px">Kayığın genişliği</div>
+          <div class="seg" id="size">
+            <button data-z="dar" class="on">Dar kayık</button>
+            <button data-z="genis">Geniş kayık</button>
+          </div>
+        </div>
+        <div class="ik-row"><button class="ik-btn" id="d-drop">💧 Suya bırak</button><button class="ik-btn ghost small" id="d-reset">↺ Baştan</button></div>
+        <div id="load-box" style="display:none">
+          <div class="ik-label" style="margin-bottom:8px">2 · Tahmin et: kayık kaç bilye taşır?</div>
+          <div class="ik-row">
+            <div class="stepper"><button id="g-minus" aria-label="Azalt">−</button><output id="guess">5</output><button id="g-plus" aria-label="Artır">+</button></div>
+            <button class="ik-btn blue" id="add-marble">🔵 Bilye ekle</button>
+          </div>
+          <p class="ik-muted" id="marble-count" style="margin:8px 0 0"></p>
+        </div>
+        <div class="ik-feedback" id="d-fb"></div>
+        <div class="why" id="d-why"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════ TUZLU SU ═════════ -->
+  <section class="ik-panel" data-panel="tuz">
+    <div class="ik-head"><div><h2>Tuzlu Suda Yumurta</h2><p>Taze bir yumurta normal suda batar. Suya kaşık kaşık tuz ekleyelim. Ne olacak?</p></div></div>
+    <div class="ik-grid two">
+      <div class="ik-card">
+        <div class="glass-wrap"><div class="glass" id="glass"><div class="water"></div><div class="egg" id="egg">🥚</div></div></div>
+        <div class="spoons" id="spoons"></div>
+        <div style="max-width:320px;margin:10px auto 0">
+          <div class="ik-label">Suyun yoğunluğu (sıkılığı)</div>
+          <div class="gauge"><i id="gauge"></i></div>
+        </div>
+      </div>
+      <div class="ik-card" style="display:flex;flex-direction:column;gap:14px">
+        <div id="salt-q">
+          <div class="ik-label" style="margin-bottom:8px">Önce tahmin et: tuz eklersek yumurta ne yapar?</div>
+          <div class="ik-choices" id="salt-pred">
+            <button class="ik-choice" data-p="batar">⚓ Yine dibinde kalır</button>
+            <button class="ik-choice" data-p="yukselir">⬆️ Yukarı çıkar</button>
+            <button class="ik-choice" data-p="erir">🫠 Yumurta erir</button>
+          </div>
+        </div>
+        <div class="ik-row">
+          <button class="ik-btn" id="add-salt" disabled>🥄 Bir kaşık tuz ekle</button>
+          <button class="ik-btn ghost small" id="salt-reset">↺ Tatlı suya dön</button>
+        </div>
+        <div class="ik-feedback" id="s-fb"></div>
+        <div class="why" id="s-why"></div>
+        <div class="ik-card" style="background:#f0fdf4;border-color:#bbf7d0;box-shadow:none">
+          <h3 style="font-size:19px;margin-bottom:6px">🌊 Biliyor muydun?</h3>
+          <p style="margin:0">Deniz suyu tuzludur, bu yüzden denizde yüzmek havuzda yüzmekten daha kolaydır. <b>Lut Gölü</b> o kadar tuzludur ki insanlar suyun üstünde gazete okuyarak uzanabilir!</p>
+        </div>
+        <div class="ik-card" style="background:#fff7ed;border-color:#fed7aa;box-shadow:none">
+          <h3 style="font-size:19px;margin-bottom:6px">🏠 Evde dene</h3>
+          <p style="margin:0">Bir büyüğünle birlikte: bardağa su ve taze bir yumurta koy. Tuzu kaşık kaşık ekleyip karıştır. Yumurta kaçıncı kaşıkta yükseldi? Defterine yaz!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="print-sheet"></div>
+
+<script src="/shared/ilkokul.js"></script>
+<script>
+(function () {
+  const { $, $$, el } = IK;
+
+  /* ═════════ 1 · TAHMİN ET VE DENE ═════════
+     s: yüzen nesnenin suyun altında kalan oranı (0–1). Batanlarda kullanılmaz. */
+  const ITEMS = [
+    { id: 'elma', name: 'Elma', e: '🍎', f: true, s: .8, why: 'Elmanın içinde hava dolu minik boşluklar vardır. Bu yüzden aynı büyüklükteki sudan daha hafiftir ve yüzer.' },
+    { id: 'tas', name: 'Taş', e: '🪨', f: false, why: 'Taş çok sıkı bir maddedir. Aynı büyüklükteki sudan daha ağır olduğu için dibe batar.' },
+    { id: 'tahta', name: 'Tahta', e: '🪵', f: true, s: .6, why: 'Tahta hafif bir maddedir ve içinde hava boşlukları vardır. Bu yüzden kocaman kütükler bile yüzer.' },
+    { id: 'para', name: 'Madeni para', e: '🪙', f: false, why: 'Para küçüktür ama metalden yapılmıştır ve çok sıkıdır. Küçük olmak yüzmek için yetmez!' },
+    { id: 'top', name: 'Plastik top', e: '⚽', f: true, s: .15, why: 'Topun içi hava doludur. Hava sudan çok çok hafiftir, bu yüzden top neredeyse suyun üstünde durur.' },
+    { id: 'atac', name: 'Ataş', e: '📎', f: false, why: 'Ataş çok küçük ve hafif görünür ama metaldir. Metal sudan çok daha sıkıdır, bu yüzden batar.' },
+    { id: 'yaprak', name: 'Yaprak', e: '🍃', f: true, s: .3, why: 'Yaprak ince ve hafiftir, içinde hava vardır. Suyun üstünde yüzer.' },
+    { id: 'anahtar', name: 'Anahtar', e: '🔑', f: false, why: 'Anahtar metalden yapılmıştır. Metal sudan sıkı olduğu için anahtar batar.' },
+    { id: 'buz', name: 'Buz', e: '🧊', f: true, s: .9, why: 'Su donunca genişler ve biraz hafifler. Bu yüzden buz yüzer, ama büyük kısmı suyun altında kalır. Buzdağları da böyledir!' },
+    { id: 'bilye', name: 'Cam bilye', e: '🔮', f: false, why: 'Cam sudan daha sıkı bir maddedir. Bilye yuvarlak ve küçük olsa da batar.' },
+    { id: 'mum', name: 'Mum', e: '🕯️', f: true, s: .9, why: 'Mum sudan biraz daha hafiftir. Yüzer, ama neredeyse tamamı suyun içindedir.' },
+    { id: 'kasik', name: 'Metal kaşık', e: '🥄', f: false, why: 'Metal kaşık sudan daha sıkıdır, bu yüzden batar.' },
+    { id: 'sunger', name: 'Sünger', e: '🧽', f: true, s: .35, why: 'Süngerin içi delik deşiktir ve delikler hava doludur. Bu yüzden yüzer.' },
+    { id: 'uzum', name: 'Üzüm', e: '🍇', f: false, why: 'Üzümün içinde elmadaki gibi hava boşlukları yoktur; şekerli suyla doludur. Bu yüzden genellikle batar. Şaşırdın mı?' },
+    { id: 'ordek', name: 'Lastik ördek', e: '🦆', f: true, s: .25, why: 'Lastik ördeğin içi boştur ve hava doludur. Hava onu yukarıda tutar.' },
+    { id: 'kalem', name: 'Kurşun kalem', e: '✏️', f: true, s: .55, why: 'Kalemin büyük kısmı tahtadan yapılmıştır. Tahta yüzdüğü için kalem de yüzer.' },
+    { id: 'yumurta', name: 'Yumurta', e: '🥚', f: false, why: 'Taze bir yumurta normal suda batar. Ama tuzlu suda ne olur? “Tuzlu Su” sekmesinde dene!' },
+    { id: 'portakal', name: 'Kabuklu portakal', e: '🍊', f: true, s: .85, why: 'Portakal kabuğunda hava dolu minicik kabarcıklar vardır. Kabuk bir can yeleği gibi çalışır!' },
+    { id: 'soyulmus', name: 'Soyulmuş portakal', e: '🍊', peeled: true, f: false, why: 'Kabuğu soyunca can yeleği de gitti! Soyulmuş portakal batar. Kabuklu olanla karşılaştır.' },
+    { id: 'tugla', name: 'Tuğla', e: '🧱', f: false, why: 'Tuğla pişmiş topraktan yapılır ve sudan daha sıkıdır. Bu yüzden batar.' },
+  ];
+  const results = IK.store.get('results', {}); // id → { p, f }
+  let cur = null, pred = null, busy = false;
+  const tank = $('#tank');
+
+  function renderShelf() {
+    const sh = $('#shelf'); sh.innerHTML = '';
+    ITEMS.forEach((it) => {
+      const r = results[it.id];
+      const b = el('button', { class: 'item' + (cur === it ? ' on' : '') + (r ? ' used' : ''), title: it.name },
+        `<span class="e${it.peeled ? ' peeled' : ''}">${it.e}</span>${it.name}${r ? `<span class="res">${r.p === (it.f ? 'yuzer' : 'batar') ? '✅' : '❌'}</span>` : ''}`);
+      b.addEventListener('click', () => choose(it));
+      sh.appendChild(b);
+    });
+  }
+  function choose(it) {
+    if (busy) return;
+    cur = it; pred = null;
+    $('#cur').innerHTML = `<span class="${it.peeled ? 'peeled' : ''}">${it.e}</span>`;
+    $('#cur-name').textContent = it.name;
+    $('#cur-hint').textContent = 'Sence ne olacak? Tahminini seç.';
+    $$('#predict .ik-choice').forEach((b) => { b.disabled = false; b.className = 'ik-choice'; });
+    $('#drop').disabled = true;
+    $('#why').classList.remove('show');
+    renderShelf();
+    IK.say(it.name + '. Batar mı, yüzer mi?');
+  }
+  $$('#predict .ik-choice').forEach((b) => b.addEventListener('click', () => {
+    if (!cur || busy) return;
+    pred = b.dataset.p;
+    $$('#predict .ik-choice').forEach((x) => x.classList.toggle('sel', x === b));
+    $('#drop').disabled = false;
+    $('#cur-hint').textContent = 'Şimdi suya bırak!';
+  }));
+
+  function bubbles(box, x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const bb = el('i', { class: 'bubble' });
+      bb.style.left = x + (Math.random() * 40 - 20) + 'px';
+      bb.style.top = y + Math.random() * 30 + 'px';
+      bb.style.animationDelay = (i * 0.12) + 's';
+      box.appendChild(bb); setTimeout(() => bb.remove(), 2200);
+    }
+  }
+  const slots = [];
+  function freeX() {
+    // Tankta yan yana dursunlar diye yuvalara yerleştir.
+    const n = 6;
+    for (let k = 0; k < n; k++) { const i = (k * 2 + slots.length) % n; if (!slots.includes(i)) { slots.push(i); return i; } }
+    slots.length = 0; $$('.obj', tank).forEach((o) => o.remove());
+    slots.push(0); return 0;
+  }
+
+  $('#drop').addEventListener('click', () => {
+    if (!cur || !pred || busy) return;
+    busy = true;
+    const it = cur, p = pred;
+    $('#drop').disabled = true;
+    $$('#predict .ik-choice').forEach((b) => (b.disabled = true));
+    const slot = freeX();
+    const leftPct = 6 + slot * 15.5;
+    const o = el('div', { class: 'obj fast' + (it.peeled ? ' peeled' : '') }, `${it.e}<span class="tag">${it.name}</span>`);
+    o.style.left = leftPct + '%'; o.style.top = '-70px';
+    tank.appendChild(o);
+    void o.offsetWidth;
+    o.style.top = 'calc(var(--water-top) - 40px)';
+    setTimeout(() => {
+      const sp = el('div', { class: 'splash' }); sp.style.left = leftPct + '%'; tank.appendChild(sp); setTimeout(() => sp.remove(), 800);
+      IK.beep('tick');
+      o.classList.remove('fast'); o.classList.add('slow');
+      if (it.f) o.style.top = `calc(var(--water-top) - ${Math.round(60 * (1 - it.s))}px)`;
+      else { o.style.top = 'calc(100% - 66px)'; bubbles(tank, o.offsetLeft + 20, tank.clientHeight * 0.4, 6); }
+      setTimeout(() => { if (it.f) o.classList.add('bob'); finish(it, p); }, it.f ? 1300 : 2000);
+    }, 470);
+  });
+
+  function finish(it, p) {
+    const real = it.f ? 'yuzer' : 'batar';
+    const ok = p === real;
+    results[it.id] = { p, f: it.f }; IK.store.set('results', results);
+    const w = $('#why');
+    w.innerHTML = `<b>${it.f ? '🛟 Yüzdü!' : '⚓ Battı!'}</b> ${ok ? 'Tahminin doğru. ' : 'Tahminin tutmadı, ama bilim insanları da yanılır ve yanılgıdan öğrenir. '}${it.why}`;
+    w.classList.add('show');
+    $$('#predict .ik-choice').forEach((b) => b.classList.add(b.dataset.p === real ? 'ok' : (b.dataset.p === p ? 'bad' : 'x')));
+    if (ok) IK.right(null); else IK.wrong();
+    $('#cur-hint').textContent = 'Başka bir nesne seç.';
+    renderShelf(); renderLog();
+    busy = false;
+    if (Object.keys(results).length === ITEMS.length) setTimeout(() => IK.win('Bütün nesneleri denedin! 🔬'), 900);
+  }
+
+  function renderLog() {
+    const tb = $('#log'); tb.innerHTML = '';
+    const ids = Object.keys(results);
+    let ok = 0;
+    ids.slice().reverse().forEach((id) => {
+      const it = ITEMS.find((x) => x.id === id); if (!it) return;
+      const r = results[id], real = it.f ? 'yuzer' : 'batar', good = r.p === real; if (good) ok++;
+      const tr = el('tr', null, `<td>${it.e} ${it.name}</td><td>${r.p === 'yuzer' ? 'Yüzer' : 'Batar'}</td><td>${it.f ? '🛟 Yüzdü' : '⚓ Battı'}</td><td class="${good ? 'ok' : 'no'}">${good ? '✓' : '✗'}</td>`);
+      tb.appendChild(tr);
+    });
+    $('#log-empty').style.display = ids.length ? 'none' : '';
+    $('#sc-done').textContent = ids.length + ' / ' + ITEMS.length + ' deney';
+    $('#sc-ok').textContent = ok + ' doğru tahmin';
+  }
+
+  $('#empty').addEventListener('click', () => {
+    if (busy) return;
+    $$('.obj', tank).forEach((o) => o.remove()); slots.length = 0;
+  });
+
+  $('#print-form').addEventListener('click', () => {
+    const rows = ITEMS.map((it) => `<tr><td class="e">${it.e}</td><td>${it.name}</td><td><span class="box"></span>Batar &nbsp; <span class="box"></span>Yüzer</td><td><span class="box"></span>Battı &nbsp; <span class="box"></span>Yüzdü</td></tr>`).join('');
+    $('#print-sheet').innerHTML = `<h1>Batar mı, Yüzer mi? 🛟</h1>
+      <p>Önce tahminini işaretle. Sonra nesneyi suya bırak ve gördüğünü işaretle.</p>
+      <table><thead><tr><th></th><th>Nesne</th><th>Tahminim</th><th>Gözlemim</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="foot">Kaç tahminim doğru çıktı? ........ &nbsp;&nbsp;&nbsp; En çok hangisi beni şaşırttı? ..............................................</p>
+      <p class="foot">Adım Soyadım: ..................................................</p>`;
+    window.print();
+  });
+
+  /* ═════════ 2 · HAMUR KAYIK ═════════ */
+  const CAP = { dar: 4, genis: 9 };
+  let shape = 'top', size = 'dar', marbles = 0, guess = 5, dState = 'dry'; // dry | float | sunk
+  const dough = $('#dough'), tank2 = $('#tank2');
+
+  function doughSVG() {
+    const fill = '#f472b6', dark = '#db2777';
+    if (shape === 'top') return `<svg width="70" height="70" viewBox="0 0 70 70"><circle cx="35" cy="35" r="32" fill="${fill}" stroke="${dark}" stroke-width="4"/><ellipse cx="25" cy="24" rx="9" ry="6" fill="#fff" opacity=".35"/></svg>`;
+    if (shape === 'yassi') return `<svg width="150" height="30" viewBox="0 0 150 30"><ellipse cx="75" cy="15" rx="72" ry="12" fill="${fill}" stroke="${dark}" stroke-width="4"/></svg>`;
+    const w = size === 'dar' ? 150 : 230, cap = CAP[size];
+    const balls = Array.from({ length: Math.min(marbles, cap + 1) }, (_, i) => {
+      const per = size === 'dar' ? 4 : 6, row = Math.floor(i / per), col = i % per;
+      const x = w / 2 - (per - 1) * 9 + col * 18 + (row % 2) * 6, y = 40 - row * 13;
+      return `<circle cx="${x}" cy="${y}" r="8" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/><circle cx="${x - 3}" cy="${y - 3}" r="2.5" fill="#fff" opacity=".7"/>`;
+    }).join('');
+    return `<svg width="${w}" height="60" viewBox="0 0 ${w} 60">${balls}<path d="M4 14 Q ${w / 2} 92 ${w - 4} 14 L ${w - 14} 14 Q ${w / 2} 72 14 14 Z" fill="${fill}" stroke="${dark}" stroke-width="4" stroke-linejoin="round"/></svg>`;
+  }
+  function doughHeight() { return shape === 'top' ? 70 : shape === 'yassi' ? 30 : 60; }
+  function placeDough(where) {
+    dough.innerHTML = doughSVG();
+    const h = doughHeight();
+    if (where === 'air') dough.style.top = '20px';
+    else if (where === 'bottom') dough.style.top = `calc(100% - ${h + 14}px)`;
+    else {
+      // Kayık: yük arttıkça daha derine oturur.
+      const depth = 0.5 + 0.45 * (marbles / CAP[size]);
+      dough.style.top = `calc(var(--water-top) - ${Math.round(h * (1 - depth))}px)`;
+    }
+  }
+  function dReset() {
+    marbles = 0; dState = 'dry';
+    dough.style.transition = 'none'; placeDough('air'); void dough.offsetWidth; dough.style.transition = '';
+    $('#load-box').style.display = 'none';
+    $('#d-fb').textContent = ''; $('#d-fb').className = 'ik-feedback';
+    $('#d-why').classList.remove('show');
+    $('#d-drop').disabled = false;
+    $('#size').style.opacity = shape === 'kayik' ? 1 : .45;
+  }
+  $$('#shape button').forEach((b) => b.addEventListener('click', () => {
+    shape = b.dataset.s; $$('#shape button').forEach((x) => x.classList.toggle('on', x === b)); dReset();
+  }));
+  $$('#size button').forEach((b) => b.addEventListener('click', () => {
+    if (shape !== 'kayik') { IK.toast('Önce hamura kayık şekli ver ⛵'); return; }
+    size = b.dataset.z; $$('#size button').forEach((x) => x.classList.toggle('on', x === b)); dReset();
+  }));
+  $('#d-reset').addEventListener('click', dReset);
+  $('#d-drop').addEventListener('click', () => {
+    if (dState !== 'dry') return;
+    $('#d-drop').disabled = true;
+    const why = $('#d-why');
+    if (shape === 'kayik') {
+      dState = 'float'; placeDough('water');
+      setTimeout(() => {
+        $('#d-fb').textContent = '⛵ Kayık yüzüyor!'; $('#d-fb').className = 'ik-feedback ok';
+        why.innerHTML = '<b>Neden?</b> Hamur aynı hamur, ağırlığı değişmedi! Ama kayık şekli kocaman bir yer kaplar ve içinde <b>hava</b> tutar. Kayık suyu iter, su da kayığı yukarı iter. Demirden yapılan dev gemiler de bu yüzden yüzer.';
+        why.classList.add('show'); $('#load-box').style.display = ''; updateMarbles(); IK.right(null);
+      }, 1500);
+    } else {
+      dState = 'sunk'; placeDough('bottom'); bubbles(tank2, tank2.clientWidth / 2 - 10, tank2.clientHeight * .45, 5);
+      setTimeout(() => {
+        $('#d-fb').textContent = '⚓ Battı!'; $('#d-fb').className = 'ik-feedback bad';
+        why.innerHTML = shape === 'top'
+          ? '<b>Neden?</b> Oyun hamuru sudan daha sıkıdır. Top şeklinde küçücük bir yer kaplar ve batar. Şimdi <b>Yassı</b> şekli dene!'
+          : '<b>Neden?</b> Yassı yapınca da battı! Çünkü hamurun içinde hâlâ hava yok. Kenarlarını yukarı kaldırıp içine hava tutacak bir <b>Kayık</b> yapmayı dene.';
+        why.classList.add('show');
+      }, 1600);
+    }
+  });
+  function updateMarbles() {
+    $('#guess').textContent = guess;
+    $('#marble-count').textContent = marbles ? `Kayıkta ${marbles} bilye var.` : 'Tahminini seç, sonra bilyeleri tek tek ekle.';
+  }
+  $('#g-minus').addEventListener('click', () => { if (marbles) return; guess = Math.max(0, guess - 1); updateMarbles(); });
+  $('#g-plus').addEventListener('click', () => { if (marbles) return; guess = Math.min(20, guess + 1); updateMarbles(); });
+  $('#add-marble').addEventListener('click', () => {
+    if (dState !== 'float') return;
+    marbles++;
+    const cap = CAP[size];
+    if (marbles > cap) {
+      dState = 'sunk'; placeDough('bottom'); bubbles(tank2, tank2.clientWidth / 2 - 10, tank2.clientHeight * .45, 7);
+      const close = Math.abs(guess - cap) <= 1;
+      setTimeout(() => {
+        $('#d-fb').textContent = `💦 ${marbles}. bilyede su doldu ve kayık battı! Kayık ${cap} bilye taşıyabildi.`;
+        $('#d-fb').className = 'ik-feedback ' + (close ? 'ok' : 'bad');
+        $('#d-why').innerHTML = `<b>Tahminin: ${guess}.</b> ${guess === cap ? 'Tam isabet! 🎯 ' : close ? 'Çok yaklaştın! ' : ''}Yük arttıkça kayık suya daha çok gömüldü. Kenarlar suya değince içine su doldu ve battı. ${size === 'dar' ? 'Şimdi <b>Geniş kayık</b> ile dene: daha çok bilye taşır mı?' : 'Geniş kayık daha çok suyu ittiği için daha çok yük taşıdı.'}`;
+        if (guess === cap) IK.win('Tam isabet! 🎯'); else if (close) IK.right('Çok yaklaştın!'); else IK.wrong();
+      }, 1600);
+    } else { placeDough('water'); IK.beep('tick'); }
+    updateMarbles();
+  });
+
+  /* ═════════ 3 · TUZLU SU ═════════ */
+  let spoons = 0, saltPred = null;
+  const egg = $('#egg'), glass = $('#glass');
+  const MAX = 8;
+  function eggPos() {
+    // 0–3 kaşık: dipte · 4: biraz kalkar · 5: ortada askıda · 6+: yüzer
+    const top = spoons <= 3 ? 'calc(100% - 74px)' : spoons === 4 ? 'calc(100% - 120px)' : spoons === 5 ? '45%' : 'calc(14% - 22px)';
+    egg.style.top = top;
+    $('#gauge').style.width = (spoons / MAX * 100) + '%';
+    glass.querySelector('.water').style.background = `linear-gradient(180deg, rgba(${125 + spoons * 10},${211 + spoons * 4},252,.55), rgba(${14 + spoons * 14},${165 + spoons * 6},233,${.6 - spoons * .02}))`;
+    $('#spoons').innerHTML = '🥄'.repeat(spoons) || '<span class="ik-muted" style="font-size:14px">Henüz tuz yok</span>';
+  }
+  function saltReset() {
+    spoons = 0; eggPos();
+    $('#s-fb').textContent = ''; $('#s-fb').className = 'ik-feedback';
+    $('#s-why').classList.remove('show');
+    $('#add-salt').disabled = !saltPred;
+  }
+  $$('#salt-pred .ik-choice').forEach((b) => b.addEventListener('click', () => {
+    saltPred = b.dataset.p;
+    $$('#salt-pred .ik-choice').forEach((x) => { x.classList.remove('ok', 'bad'); x.style.borderColor = x === b ? 'var(--ik-accent)' : ''; x.style.background = x === b ? '#e0f2fe' : ''; });
+    $('#add-salt').disabled = spoons >= MAX;
+    $('#s-fb').textContent = 'Şimdi tuz ekle ve izle!'; $('#s-fb').className = 'ik-feedback';
+  }));
+  $('#add-salt').addEventListener('click', () => {
+    if (spoons >= MAX) return;
+    spoons++;
+    for (let i = 0; i < 14; i++) {
+      const s = el('i', { class: 'salt' });
+      s.style.left = 60 + Math.random() * 100 + 'px'; s.style.top = '0px'; s.style.animationDelay = (Math.random() * .4) + 's';
+      glass.appendChild(s); setTimeout(() => s.remove(), 1900);
+    }
+    IK.beep('tick');
+    eggPos();
+    const fb = $('#s-fb'), why = $('#s-why');
+    if (spoons <= 3) { fb.textContent = `${spoons}. kaşık: yumurta hâlâ dipte. Biraz daha ekle!`; fb.className = 'ik-feedback'; }
+    else if (spoons === 4) { fb.textContent = '4. kaşık: yumurta kıpırdadı! 👀'; fb.className = 'ik-feedback'; }
+    else if (spoons === 5) { fb.textContent = '5. kaşık: yumurta suyun ortasında askıda duruyor!'; fb.className = 'ik-feedback ok'; }
+    else if (spoons === 6) {
+      fb.textContent = '6. kaşık: yumurta yüzdü! 🎉'; fb.className = 'ik-feedback ok';
+      const ok = saltPred === 'yukselir';
+      why.innerHTML = `<b>${ok ? 'Tahminin doğru!' : 'Tahminin tutmadı ama artık nedenini biliyorsun:'}</b> Tuz suda çözünür ve gözden kaybolur, ama suyu daha <b>sıkı (yoğun)</b> yapar. Su, yumurtadan daha sıkı hâle gelince yumurtayı yukarı iter. Yumurta değişmedi, <b>su</b> değişti!`;
+      why.classList.add('show');
+      $$('#salt-pred .ik-choice').forEach((x) => { x.style.borderColor = ''; x.style.background = ''; x.classList.add(x.dataset.p === 'yukselir' ? 'ok' : (x.dataset.p === saltPred ? 'bad' : 'x')); });
+      if (ok) IK.win('Yumurta yüzdü! 🥚'); else IK.right(null, 1);
+    } else { fb.textContent = `${spoons}. kaşık: yumurta daha da yukarıda.`; fb.className = 'ik-feedback ok'; }
+    $('#add-salt').disabled = spoons >= MAX;
+  });
+  $('#salt-reset').addEventListener('click', saltReset);
+
+  /* ── Başlat ── */
+  renderShelf(); renderLog(); dReset(); updateMarbles(); saltReset();
+  IK.tabs();
+})();
+</script>
+</body>
+</html>

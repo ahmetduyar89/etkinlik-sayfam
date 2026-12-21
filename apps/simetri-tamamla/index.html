@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simetri ile Tamamla | Atölye</title>
+<meta name="description" content="Kareli kâğıtta ayna simetrisi, su yansıması ve dönme simetrisi ile yarım kalan resimleri tamamlama.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦋</text></svg>">
+<link rel="stylesheet" href="/shared/ilkokul.css">
+<style>
+  :root { --ik-accent: #8b5cf6; --ik-accent-2: #fb923c; --ik-bg: #fff6e6; --grid: #dccbf3; --axis: #ef4444; }
+
+  .work { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } }
+
+  .board-card { padding: 16px; }
+  .board-title { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .board-title .emo { font-size: 34px; line-height: 1; }
+  .board-title h3 { font-size: 24px; }
+  .board-title .ik-chip { margin-left: auto; }
+
+  .board-wrap { position: relative; margin: 0 auto; width: min(100%, calc(var(--cols) * 42px)); }
+  .board {
+    display: grid; grid-template-columns: repeat(var(--cols), 1fr);
+    background: #fff; touch-action: none; user-select: none; -webkit-user-select: none;
+    outline: 3px solid #7c3aed; outline-offset: 0; border-radius: 4px;
+  }
+  .cell { aspect-ratio: 1; box-shadow: inset 0 0 0 .5px var(--grid); position: relative; transition: background-color .12s; }
+  .cell.m { background: #fbf8ff; }
+  .cell.t { background: #fffef6; cursor: crosshair; }
+  .cell.g { cursor: help; }
+  .cell.filled { box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18); }
+  .cell.pair::after { content: ''; position: absolute; inset: 2px; border-radius: 4px; border: 3px solid #0ea5e9; z-index: 2; pointer-events: none; }
+  .cell.bad::before, .cell.miss::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; z-index: 3; pointer-events: none; }
+  .cell.bad::before { border: 3px solid var(--ik-bad); background: rgba(229,72,77,.18); animation: ik-shake .35s; }
+  .cell.miss::before { border: 3px dashed #f59e0b; }
+  .cell.flash { animation: flash .8s ease 2; }
+  @keyframes flash { 50% { transform: scale(.75); } }
+
+  .axis { position: absolute; pointer-events: none; z-index: 4; background: var(--axis); border-radius: 3px; }
+  .axis.v { top: -10px; bottom: -10px; left: 50%; width: 4px; transform: translateX(-50%); }
+  .axis.h { left: -10px; right: -10px; top: 50%; height: 4px; transform: translateY(-50%); }
+  .axis.h.water { background: #0ea5e9; }
+  .pivot { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fff; border: 4px solid var(--axis); z-index: 5; pointer-events: none; }
+
+  .fold-ghost { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), 1fr); pointer-events: none; z-index: 7; }
+  .fold-ghost i { aspect-ratio: 1; display: block; }
+  .fold-ghost i.on { opacity: .7; box-shadow: inset 0 0 0 2px rgba(255,255,255,.9), 0 0 0 1px rgba(0,0,0,.25); }
+
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .instr { display: flex; gap: 10px; align-items: flex-start; }
+  .instr p { margin: 0; }
+  .palette { display: flex; flex-wrap: wrap; gap: 10px; }
+  .palette button {
+    width: 50px; height: 50px; border-radius: 50%; border: 4px solid #fff; padding: 0;
+    box-shadow: 0 0 0 2px var(--ik-line), 0 4px 10px -6px rgba(0,0,0,.4); transition: transform .12s;
+    display: grid; place-items: center; font-size: 22px;
+  }
+  .palette button.on { box-shadow: 0 0 0 4px var(--ik-ink); transform: scale(1.1); }
+  .palette button.eraser { background: #fff repeating-linear-gradient(45deg, #fff 0 6px, #f1eef8 6px 12px); }
+  .cur-color { font-weight: 800; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btns .wide { grid-column: 1 / -1; }
+
+  .levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .lvl {
+    border: 2px solid var(--ik-line); background: #fff; border-radius: 16px; padding: 8px 4px 6px;
+    display: flex; flex-direction: column; align-items: center; gap: 1px; box-shadow: 0 3px 0 var(--ik-line);
+    font-weight: 800; font-size: 12.5px; position: relative; transition: transform .12s, border-color .12s;
+  }
+  .lvl:hover { transform: translateY(-2px); border-color: var(--ik-accent-2); }
+  .lvl .e { font-size: 28px; line-height: 1.1; }
+  .lvl .d { font-size: 10.5px; color: var(--ik-soft); letter-spacing: .03em; }
+  .lvl.on { border-color: var(--ik-accent); background: #f5f0ff; box-shadow: 0 3px 0 #d9ccfb; }
+  .lvl.done::after { content: '✓'; position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: var(--ik-ok); color: #fff; display: grid; place-items: center; font-size: 13px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--ik-soft); margin-top: 12px; justify-content: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend b { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+  .pair-toggle {
+    display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ik-line); background: #fff;
+    border-radius: 999px; padding: 4px 6px 4px 10px; font-weight: 800; font-size: 13px; color: var(--ik-ink);
+  }
+  .pair-toggle b { flex-shrink: 0; }
+  .pair-toggle .sw { width: 38px; height: 22px; border-radius: 999px; background: #d4d4d8; position: relative; transition: background .15s; }
+  .pair-toggle .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .pair-toggle[aria-checked="true"] { border-color: #0ea5e9; }
+  .pair-toggle[aria-checked="true"] .sw { background: #0ea5e9; }
+  .pair-toggle[aria-checked="true"] .sw::after { transform: translateX(16px); }
+  .pair-toggle:focus-visible { outline: 3px solid var(--ik-blue); outline-offset: 2px; }
+
+  #print-sheet { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 14mm; }
+    body { background: #fff !important; }
+    body > *:not(#print-sheet) { display: none !important; }
+    #print-sheet { display: block; font-family: 'Nunito', sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #print-sheet h1 { font-family: 'Baloo 2', sans-serif; font-size: 28pt; color: #7c3aed; margin: 0 0 4mm; text-align: center; }
+    #print-sheet p { text-align: center; font-size: 13pt; margin: 0 0 8mm; }
+    #print-sheet .board-wrap { width: 170mm; }
+    #print-sheet .board { outline-width: 2px; }
+    #print-sheet .cell.t, #print-sheet .cell.m { background: #fff; }
+    #print-sheet .name { margin-top: 10mm; font-size: 12pt; }
+  }
+</style>
+</head>
+<body>
+<header class="ik-top">
+  <div class="ik-brand">
+    <div class="ik-logo">🦋</div>
+    <div><h1>Simetri ile Tamamla</h1><p>Yarım kalan resimleri kareli kâğıtta tamamla</p></div>
+  </div>
+  <nav class="ik-tabs" role="tablist">
+    <button class="ik-tab" data-tab="v"><span class="e">🪞</span>Ayna Simetrisi</button>
+    <button class="ik-tab" data-tab="h"><span class="e">🌊</span>Su Yansıması</button>
+    <button class="ik-tab" data-tab="r"><span class="e">🌀</span>Dönme Simetrisi</button>
+  </nav>
+  <span class="ik-stars">⭐ <span id="ik-stars">0</span></span>
+</header>
+
+<main class="ik-main">
+  <!-- IK.tabs paneller arıyor; üç sekme aynı çalışma alanını farklı bulmaca setiyle kullanır. -->
+  <div class="ik-panel" data-panel="v"></div><div class="ik-panel" data-panel="h"></div><div class="ik-panel" data-panel="r"></div>
+
+  <div class="ik-head">
+    <div><h2 id="set-title"></h2><p id="set-desc"></p></div>
+  </div>
+
+  <div class="work">
+    <section class="ik-card board-card">
+      <div class="board-title">
+        <span class="emo" id="pz-emoji"></span>
+        <h3 id="pz-name"></h3>
+        <span class="ik-chip" id="pz-level"></span>
+      </div>
+      <div class="board-wrap" id="wrap"><div class="board" id="board" role="grid" aria-label="Kareli çalışma alanı"></div></div>
+      <div class="legend">
+        <button class="pair-toggle" id="pair-toggle" role="switch" aria-checked="true" title="Bir kareye gelince simetrideki eşini göster">
+          <b style="border:3px solid #0ea5e9"></b>Eş kareleri göster<span class="sw"></span>
+        </button>
+        <span><b style="border:3px solid #e5484d;background:#fde8e8"></b>Yanlış</span>
+        <span><b style="border:3px dashed #f59e0b"></b>Eksik</span>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="ik-card">
+        <div class="instr">
+          <button class="ik-speak" id="speak" title="Sesli oku" aria-label="Yönergeyi sesli oku">🔊</button>
+          <p id="instr"></p>
+        </div>
+      </div>
+
+      <div class="ik-card">
+        <div class="ik-label" style="margin-bottom:10px">Boya seç · <span class="cur-color" id="cur-color"></span></div>
+        <div class="palette" id="palette"></div>
+        <div class="ik-feedback" id="fb" aria-live="polite"></div>
+        <div class="btns">
+          <button class="ik-btn green wide" id="check">✔ Kontrol et</button>
+          <button class="ik-btn blue" id="fold">👀 Katla / Döndür</button>
+          <button class="ik-btn ghost" id="hint">💡 Bir kare</button>
+          <button class="ik-btn ghost" id="clear">🧽 Temizle</button>
+          <button class="ik-btn ghost" id="solve">🔍 Çözüm</button>
+          <button class="ik-btn ghost wide small" id="print-btn">🖨️ Çalışma kâğıdı olarak yazdır</button>
+        </div>
+      </div>
+
+      <div class="ik-card">
+        <div class="ik-label" style="margin-bottom:10px">Resimler</div>
+        <div class="levels" id="levels"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div id="print-sheet"></div>
+
+<script src="/shared/ilkokul.js"></script>
+<script>
+(function () {
+  const { $, el } = IK;
+
+  /* ── Renkler ── */
+  const COLORS = {
+    K: ['#2b2d42', 'Siyah'], R: ['#ef4444', 'Kırmızı'], O: ['#fb923c', 'Turuncu'], Y: ['#facc15', 'Sarı'],
+    G: ['#22c55e', 'Yeşil'], B: ['#2563eb', 'Mavi'], L: ['#7dd3fc', 'Açık mavi'], P: ['#a855f7', 'Mor'],
+    M: ['#f9a8d4', 'Pembe'], N: ['#a16207', 'Kahverengi'], C: ['#f3e2bd', 'Krem'], S: ['#94a3b8', 'Gri'],
+  };
+  const LEVEL = { 1: 'Kolay', 2: 'Orta', 3: 'Zor' };
+
+  /* ── Bulmacalar ──
+     v: yalnızca bir yarı yazılır (eksene bitişik sütun en sağda); tam resim aynalanarak üretilir.
+     h: yalnızca üst yarı yazılır; alt yarı satırların ters sırasıdır.
+     r: yalnızca sağ üst çeyrek yazılır (merkeze bitişik köşe sol alttadır); kalan üç çeyrek
+        merkez etrafında 90°'lik dönmelerle üretilir. */
+  const SETS = {
+    v: {
+      title: 'Ayna Simetrisi',
+      desc: 'Kırmızı çizgi bir ayna gibi. Resmin yarısı hazır; diğer yarısını kareleri sayarak sen tamamla.',
+      instr: 'Kırmızı çizgi bir ayna. Hazır olan taraftaki her kare, çizginin öbür tarafında aynı uzaklıkta ve aynı renkte olmalı. Çizgiden başlayarak kareleri say ve boya.',
+      puzzles: [
+        { id: 'kalp', name: 'Kalp', emoji: '❤️', level: 1, side: 'left', half: ['.RR..', 'RMRR.', 'RRRRR', '.RRRR', '..RRR', '...RR', '....R'] },
+        { id: 'ev', name: 'Ev', emoji: '🏠', level: 1, side: 'right', half: ['....R', '...RR', '..RRR', '.RRRR', 'RRRRR', '.YYYY', '.YLYN', '.YLYN', '.YYYN'] },
+        { id: 'cam', name: 'Çam Ağacı', emoji: '🎄', level: 1, side: 'left', half: ['....Y', '....G', '...GG', '..GRG', '...GG', '..GGG', '.GRGG', 'GGGGG', '....N', '....N'] },
+        { id: 'ugur', name: 'Uğur Böceği', emoji: '🐞', level: 2, side: 'right', half: ['...K..', '....K.', '...KKK', '..KKKK', '.RRRRK', 'RRKRRK', 'RRRRRK', 'RKRRRK', '.RRRKK', '..RRRK'] },
+        { id: 'kelebek', name: 'Kelebek', emoji: '🦋', level: 2, side: 'left', half: ['....K.', '.OO..K', 'OYOO.K', 'OYYOOK', 'OOYOOK', '.OOOOK', '..PPPK', '.PMPPK', '.PPP.K'] },
+        { id: 'roket', name: 'Roket', emoji: '🚀', level: 2, side: 'right', half: ['.....R', '....RR', '....LL', '...LBB', '...LBB', '...LLL', '..RLLL', '.RRLLL', '.R..OY', '.....O'] },
+        { id: 'robot', name: 'Robot', emoji: '🤖', level: 2, side: 'left', half: ['.....K', '.....R', '.LLLLL', '.LKKLL', '.LKKLL', '.LLLLL', '.LLRRR', '.LLLLL', '..PPPP', 'PPPPYP', '..PPPP', '...SS.'] },
+        { id: 'bocek', name: 'Patates Böceği', emoji: '🪲', level: 3, side: 'right', half: ['....K..', '.....K.', '....OKO', 'K..OOOO', '.KYKYKY', '..YKYKY', 'KKYKYKY', '..YKYKY', '.KYKYKY', 'K.YKYKY', '...YKYK', '....YYK'] },
+        { id: 'baykus', name: 'Baykuş', emoji: '🦉', level: 3, side: 'left', half: ['.N.....', '.NN....', '.NNNNNN', 'NCCCCNN', 'NCKKCNN', 'NCCCCNO', 'NNNNNNO', 'NYYYYYY', 'NYNYNYY', 'NNYNYNY', '.NNNNNN', '..O..O.'] },
+        { id: 'kedi', name: 'Kedi', emoji: '🐱', level: 3, side: 'right', half: ['.O.....', '.OO....', '.OMO...', '.OOOOOO', 'OOGKOOO', 'OOGGOOO', 'OOOOOOM', 'KKOOOOK', 'OOOOOOO', '.OOOOOO', '..OOOOO'] },
+      ],
+    },
+    h: {
+      title: 'Su Yansıması',
+      desc: 'Mavi çizgi durgun bir gölün yüzeyi. Üstteki resmin suya düşen yansımasını alt tarafa çiz.',
+      instr: 'Mavi çizgi gölün yüzeyi. Üstteki her kare, suyun altında aynı uzaklıkta ve aynı renkte görünür. Çizgiye en yakın sıradan başla, aşağı doğru ilerle.',
+      puzzles: [
+        { id: 'mantar', name: 'Mantar', emoji: '🍄', level: 1, top: ['...RRRR...', '.RRCRRRCR.', 'RRRRRCRRRR', 'RCRRRRRRCR', '...CCCC...', '...CCCC...'] },
+        { id: 'agac', name: 'Ağaç', emoji: '🌳', level: 1, top: ['...GGGG...', '..GGGGGG..', '.GGGRGGGG.', '..GGGGGG..', '....NN....', '....NN....'] },
+        { id: 'kayik', name: 'Yelkenli', emoji: '⛵', level: 2, top: ['.....K......', '.....KR.....', '.....KRR....', '.....KRRR...', '.NNNNNNNNNN.', '..NNNNNNNN..'] },
+        { id: 'daglar', name: 'Dağlar', emoji: '🏔️', level: 2, top: ['........YY..', '...C....YY..', '..CSS...C...', '.SSSSS.SSS..', 'SSSSSSSSSSS.', 'GGGGGGGGGGGG'] },
+        { id: 'kale', name: 'Kale', emoji: '🏰', level: 3, top: ['......RR....', '......K.....', 'S.S...K..S.S', 'SSSSSSSSSSSS', 'SLSSSSSSSSLS', 'SSSSSNNSSSSS', 'SSSSSNNSSSSS'] },
+      ],
+    },
+    r: {
+      title: 'Dönme Simetrisi',
+      desc: 'Renkli parça ortadaki nokta çevresinde çeyrek tur döner. Her dönüşte boş bir köşeye yerleşir.',
+      instr: 'Hazır parçayı ortadaki kırmızı noktanın etrafında saat yönünde çeyrek tur döndür: önce sağ alta, sonra sol alta, sonra sol üste gelir. Takılırsan “Katla / Döndür” düğmesine bas.',
+      puzzles: [
+        { id: 'firildak', name: 'Fırıldak', emoji: '🌀', level: 1, q: ['R..', 'RR.', 'RRY'] },
+        { id: 'cicek', name: 'Çiçek', emoji: '🌸', level: 1, q: ['..M', '.MM', 'YMM'] },
+        { id: 'pervane', name: 'Pervane', emoji: '🪁', level: 2, q: ['R...', 'RR..', 'RRR.', 'YYYY'] },
+        { id: 'yaprak', name: 'Yapraklar', emoji: '🍃', level: 2, q: ['..GG', '.GGB', 'GGBB', 'P.BB'] },
+        { id: 'mozaik', name: 'Mozaik', emoji: '🔷', level: 3, q: ['PP.LL', 'P.LLL', '..GLL', 'MGGG.', 'MMG.O'] },
+        { id: 'dalga', name: 'Dalgalar', emoji: '🌊', level: 3, q: ['..BBB', '.BLLB', 'BLLB.', 'YB..R', 'YY.RR'] },
+      ],
+    },
+  };
+
+  /* ── Bulmacayı ızgaraya çevir (1 karelik kenar boşluğuyla) ── */
+  const PAD = 1;
+  const rev = (s) => s.split('').reverse().join('');
+  function frame(rows) {
+    const w = rows[0].length + PAD * 2, blank = '.'.repeat(w);
+    const out = [];
+    for (let i = 0; i < PAD; i++) out.push(blank);
+    rows.forEach((r) => out.push('.'.repeat(PAD) + r + '.'.repeat(PAD)));
+    for (let i = 0; i < PAD; i++) out.push(blank);
+    return out.map((r) => r.split(''));
+  }
+  function build(kind, p) {
+    let rows;
+    if (kind === 'v') rows = p.half.map((r) => r + rev(r));
+    else if (kind === 'h') rows = p.top.concat(p.top.slice().reverse());
+    else {
+      const n = p.q.length, g = Array.from({ length: n * 2 }, () => Array(n * 2).fill('.'));
+      p.q.forEach((row, r) => row.split('').forEach((ch, c) => {
+        let rr = r, cc = n + c;
+        for (let k = 0; k < 4; k++) { g[rr][cc] = ch; [rr, cc] = [cc, n * 2 - 1 - rr]; }
+      }));
+      rows = g.map((r) => r.join(''));
+    }
+    if (rows.some((r) => r.length !== rows[0].length)) console.warn('Satır uzunlukları eşit değil:', p.id);
+    const sol = frame(rows), H = sol.length, W = sol[0].length;
+    const region = (r, c) => {
+      if (r < PAD || c < PAD || r >= H - PAD || c >= W - PAD) return 'm';
+      if (kind === 'v') return (c < W / 2) === (p.side !== 'right') ? 'g' : 't';
+      if (kind === 'h') return r < H / 2 ? 'g' : 't';
+      return r < H / 2 && c >= W / 2 ? 'g' : 't';
+    };
+    /* Bir karenin simetrideki eşleri (kendisi hariç). */
+    const partners = (r, c) => {
+      if (kind === 'v') return [[r, W - 1 - c]];
+      if (kind === 'h') return [[H - 1 - r, c]];
+      const out = []; let rr = r, cc = c;
+      for (let k = 0; k < 3; k++) { [rr, cc] = [cc, W - 1 - rr]; out.push([rr, cc]); }
+      return out;
+    };
+    const used = [...new Set(rows.join('').replace(/\./g, ''))];
+    return { ...p, kind, sol, H, W, region, partners, used };
+  }
+
+  /* ── Durum ── */
+  const done = IK.store.get('done', {});
+  const work = {};       // bulmaca kimliği → kullanıcının boyadığı ızgara (oturum boyunca)
+  let set = 'v', pz = null, user = null, color = null, helped = false, solved = false;
+  const board = $('#board'), wrap = $('#wrap');
+
+  function load(kind, idx) {
+    set = kind;
+    const S = SETS[kind];
+    const i = Math.max(0, Math.min(S.puzzles.length - 1, idx));
+    pz = build(kind, S.puzzles[i]);
+    pz.index = i;
+    const key = kind + ':' + pz.id;
+    if (!work[key]) work[key] = { user: pz.sol.map((row, r) => row.map((_, c) => '.')), helped: false };
+    user = work[key].user; helped = work[key].helped; solved = false;
+    if (!pz.used.includes(color)) color = pz.used[0];
+    IK.store.set('last:' + kind, i);
+
+    $('#set-title').textContent = S.title;
+    $('#set-desc').textContent = S.desc;
+    $('#instr').textContent = S.instr;
+    $('#pz-emoji').textContent = pz.emoji;
+    $('#pz-name').textContent = pz.name;
+    $('#pz-level').textContent = LEVEL[pz.level];
+    $('#fb').textContent = ''; $('#fb').className = 'ik-feedback';
+    renderPalette(); renderLevels(); renderBoard();
+  }
+
+  /* ── Izgara ── */
+  function renderBoard() {
+    wrap.style.setProperty('--cols', pz.W);
+    board.innerHTML = '';
+    for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++) {
+      const reg = pz.region(r, c);
+      const d = el('div', { class: 'cell ' + reg, 'data-r': r, 'data-c': c });
+      board.appendChild(d);
+    }
+    IK.$$('.axis,.pivot,.fold-ghost', wrap).forEach((n) => n.remove());
+    if (pz.kind === 'v') wrap.appendChild(el('div', { class: 'axis v' }));
+    else if (pz.kind === 'h') wrap.appendChild(el('div', { class: 'axis h water' }));
+    else { wrap.appendChild(el('div', { class: 'axis v' })); wrap.appendChild(el('div', { class: 'axis h' })); wrap.appendChild(el('div', { class: 'pivot' })); }
+    paintAll();
+  }
+  const cellAt = (r, c) => board.children[r * pz.W + c];
+  function paint(r, c) {
+    const reg = pz.region(r, c), d = cellAt(r, c);
+    const v = reg === 'g' ? pz.sol[r][c] : reg === 't' ? user[r][c] : '.';
+    d.style.backgroundColor = v === '.' ? '' : COLORS[v][0];
+    d.classList.toggle('filled', v !== '.');
+  }
+  function paintAll() { for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++) paint(r, c); }
+  function clearMarks() { IK.$$('.cell.bad,.cell.miss', board).forEach((d) => d.classList.remove('bad', 'miss')); }
+
+  /* ── Boya paleti ── */
+  function renderPalette() {
+    const p = $('#palette'); p.innerHTML = '';
+    pz.used.forEach((k) => {
+      const b = el('button', { title: COLORS[k][1], 'aria-label': COLORS[k][1] });
+      b.style.background = COLORS[k][0];
+      b.classList.toggle('on', color === k);
+      b.addEventListener('click', () => { color = k; renderPalette(); IK.beep('tick'); });
+      p.appendChild(b);
+    });
+    const er = el('button', { class: 'eraser', title: 'Silgi', 'aria-label': 'Silgi' }, '🧽');
+    er.classList.toggle('on', color === '.');
+    er.addEventListener('click', () => { color = '.'; renderPalette(); IK.beep('tick'); });
+    p.appendChild(er);
+    $('#cur-color').textContent = color === '.' ? 'Silgi' : COLORS[color][1];
+  }
+
+  /* ── Bulmaca listesi ── */
+  function renderLevels() {
+    const box = $('#levels'); box.innerHTML = '';
+    SETS[set].puzzles.forEach((p, i) => {
+      const b = el('button', { class: 'lvl' }, `<span class="e">${p.emoji}</span>${p.name}<span class="d">${LEVEL[p.level]}</span>`);
+      b.classList.toggle('on', i === pz.index);
+      b.classList.toggle('done', !!(done[set] && done[set].includes(p.id)));
+      b.addEventListener('click', () => load(set, i));
+      box.appendChild(b);
+    });
+  }
+
+  /* ── Boyama: dokun ya da sürükle ── */
+  let stroke = null, toldGiven = false;
+  function apply(d) {
+    if (!d || d.parentNode !== board) return;
+    const r = +d.dataset.r, c = +d.dataset.c;
+    if (pz.region(r, c) !== 't' || user[r][c] === stroke) return;
+    user[r][c] = stroke; paint(r, c); d.classList.remove('bad', 'miss');
+  }
+  board.addEventListener('pointerdown', (e) => {
+    const d = e.target.closest('.cell'); if (!d) return;
+    const r = +d.dataset.r, c = +d.dataset.c, reg = pz.region(r, c);
+    if (reg !== 't') {
+      if (reg === 'g' && !toldGiven) { IK.toast('Bu taraf hazır. Boş tarafı tamamla! ✏️'); toldGiven = true; }
+      return;
+    }
+    e.preventDefault();
+    stroke = user[r][c] === color && color !== '.' ? '.' : color;  // aynı renge yeniden dokunmak siler
+    apply(d);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (stroke == null) { hover(e); return; }
+    const t = document.elementFromPoint(e.clientX, e.clientY);
+    apply(t && t.closest('.cell'));
+  });
+  ['pointerup', 'pointercancel'].forEach((ev) => window.addEventListener(ev, () => { stroke = null; }));
+
+  /* Üzerine gelinen karenin simetrideki eşlerini göster. */
+  let lit = [];
+  let showPairs = IK.store.get('pairs', true);
+  const pairBtn = $('#pair-toggle');
+  const paintToggle = () => pairBtn.setAttribute('aria-checked', String(showPairs));
+  paintToggle();
+  pairBtn.addEventListener('click', () => {
+    showPairs = !showPairs; IK.store.set('pairs', showPairs); paintToggle();
+    lit.forEach((d) => d.classList.remove('pair')); lit = []; hover.key = '';
+    IK.toast(showPairs ? 'Eş kareler gösterilecek 🔵' : 'Eş kareler gizlendi — kendin say! 💪');
+  });
+  function hover(e) {
+    if (!showPairs) return;
+    const t = e.target && e.target.closest ? e.target.closest('.cell') : null;
+    const key = t && t.parentNode === board ? t.dataset.r + ',' + t.dataset.c : '';
+    if (key === hover.key) return; hover.key = key;
+    lit.forEach((d) => d.classList.remove('pair')); lit = [];
+    if (!key) return;
+    const r = +t.dataset.r, c = +t.dataset.c;
+    if (pz.region(r, c) === 'm') return;
+    lit = [[r, c], ...pz.partners(r, c)].map(([a, b]) => cellAt(a, b));
+    lit.forEach((d) => d.classList.add('pair'));
+  }
+  board.addEventListener('pointerleave', () => { if (stroke == null) { lit.forEach((d) => d.classList.remove('pair')); lit = []; hover.key = ''; } });
+
+  /* ── Kontrol ── */
+  function check() {
+    clearMarks();
+    let bad = 0, miss = 0;
+    for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++) {
+      if (pz.region(r, c) !== 't') continue;
+      const s = pz.sol[r][c], u = user[r][c];
+      if (u === s) continue;
+      if (u === '.') { miss++; cellAt(r, c).classList.add('miss'); } else { bad++; cellAt(r, c).classList.add('bad'); }
+    }
+    const fb = $('#fb');
+    if (!bad && !miss) {
+      fb.textContent = helped ? 'Tamamlandı! Bir de yardımsız dene 💪' : 'Kusursuz! Simetrik resmi tamamladın 🎉';
+      fb.className = 'ik-feedback ok';
+      if (!solved) {
+        solved = true;
+        if (helped) { IK.right('Tamamlandı!', 1); IK.confetti(); } else IK.win('Harika! ' + pz.name + ' tamamlandı 🎉');
+        done[set] = done[set] || [];
+        if (!done[set].includes(pz.id)) { done[set].push(pz.id); IK.store.set('done', done); }
+        renderLevels();
+        const next = SETS[set].puzzles[pz.index + 1];
+        if (next) setTimeout(() => IK.toast('Sıradaki resim: ' + next.emoji + ' ' + next.name), 2400);
+      }
+      return;
+    }
+    const parts = [];
+    if (bad) parts.push(bad + ' kare yanlış');
+    if (miss) parts.push(miss + ' kare eksik');
+    fb.textContent = parts.join(', ') + '. İşaretli karelere bak!';
+    fb.className = 'ik-feedback bad';
+    IK.wrong();
+  }
+
+  /* Bir eksik ya da yanlış kareyi düzelt. */
+  function hint() {
+    clearMarks();
+    const cand = [];
+    for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++)
+      if (pz.region(r, c) === 't' && user[r][c] !== pz.sol[r][c]) cand.push([r, c]);
+    if (!cand.length) { check(); return; }
+    // Önce eksene yakın kareler: çocuk saymaya oradan başlar.
+    const mid = (pz.W - 1) / 2, midR = (pz.H - 1) / 2;
+    const dist = ([r, c]) => pz.kind === 'v' ? Math.abs(c - mid) * 100 + r
+      : pz.kind === 'h' ? Math.abs(r - midR) * 100 + c
+      : Math.max(Math.abs(r - midR), Math.abs(c - mid)) * 100 + r + c;
+    cand.sort((a, b) => dist(a) - dist(b));
+    const [r, c] = cand[0];
+    user[r][c] = pz.sol[r][c]; paint(r, c);
+    const d = cellAt(r, c); d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
+    markHelped();
+    $('#fb').textContent = pz.sol[r][c] === '.' ? 'Bu kare boş kalmalı.' : 'Bu kare ' + COLORS[pz.sol[r][c]][1].toLowerCase() + ' olmalı.';
+    $('#fb').className = 'ik-feedback';
+  }
+  function markHelped() { helped = true; work[set + ':' + pz.id].helped = true; }
+
+  /* Hazır parçanın katlanarak / dönerek nereye gideceğini göster. */
+  let folding = false;
+  function fold() {
+    if (folding) return; folding = true;
+    const g = el('div', { class: 'fold-ghost' });
+    for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++) {
+      const on = pz.region(r, c) === 'g' && pz.sol[r][c] !== '.';
+      const i = el('i', on ? { class: 'on' } : null);
+      if (on) i.style.background = COLORS[pz.sol[r][c]][0];
+      g.appendChild(i);
+    }
+    wrap.appendChild(g);
+    let kf, dur;
+    if (pz.kind === 'v') { kf = [{ transform: 'perspective(1400px) rotateY(0deg)' }, { transform: 'perspective(1400px) rotateY(180deg)', offset: .45 }, { transform: 'perspective(1400px) rotateY(180deg)' }]; dur = 2600; }
+    else if (pz.kind === 'h') { kf = [{ transform: 'perspective(1400px) rotateX(0deg)' }, { transform: 'perspective(1400px) rotateX(-180deg)', offset: .45 }, { transform: 'perspective(1400px) rotateX(-180deg)' }]; dur = 2600; }
+    else {
+      kf = [0, 0, 90, 90, 180, 180, 270, 270].map((a, i) => ({ transform: `rotate(${a}deg)`, offset: i / 7 }));
+      dur = 5200;
+    }
+    if (g.animate) {
+      const a = g.animate(kf, { duration: dur, easing: 'ease-in-out', fill: 'forwards' });
+      a.onfinish = () => { g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }).onfinish = () => { g.remove(); folding = false; }; };
+    } else setTimeout(() => { g.remove(); folding = false; }, 1500);
+    IK.say(pz.kind === 'r' ? 'Çeyrek tur, çeyrek tur, çeyrek tur!' : pz.kind === 'h' ? 'Suya yansıyor!' : 'Aynada katlanıyor!');
+  }
+
+  /* ── Yazdırılabilir çalışma kâğıdı ── */
+  function printSheet() {
+    const S = SETS[set];
+    const ps = $('#print-sheet');
+    const cells = [];
+    for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++) {
+      const reg = pz.region(r, c), v = reg === 'g' ? pz.sol[r][c] : '.';
+      cells.push(`<div class="cell ${reg}"${v !== '.' ? ` style="background:${COLORS[v][0]}"` : ''}></div>`);
+    }
+    const axes = pz.kind === 'v' ? '<div class="axis v"></div>' : pz.kind === 'h' ? '<div class="axis h water"></div>' : '<div class="axis v"></div><div class="axis h"></div><div class="pivot"></div>';
+    ps.innerHTML = `<h1>${pz.name}’i Tamamla ${pz.emoji}</h1><p>${S.instr}</p>
+      <div class="board-wrap" style="--cols:${pz.W}"><div class="board">${cells.join('')}</div>${axes}</div>
+      <p class="name">Adım Soyadım: ..................................................</p>`;
+    window.print();
+  }
+
+  /* ── Düğmeler ── */
+  $('#check').addEventListener('click', check);
+  $('#hint').addEventListener('click', hint);
+  $('#fold').addEventListener('click', fold);
+  $("#print-btn").addEventListener('click', printSheet);
+  $('#speak').addEventListener('click', () => IK.say($('#instr').textContent));
+  $('#clear').addEventListener('click', () => {
+    user.forEach((row) => row.fill('.')); solved = false; clearMarks(); paintAll();
+    $('#fb').textContent = ''; $('#fb').className = 'ik-feedback';
+  });
+  $('#solve').addEventListener('click', () => {
+    for (let r = 0; r < pz.H; r++) for (let c = 0; c < pz.W; c++) if (pz.region(r, c) === 't') user[r][c] = pz.sol[r][c];
+    markHelped(); clearMarks(); paintAll();
+    $('#fb').textContent = 'Çözüm bu! Temizleyip kendin de dene.'; $('#fb').className = 'ik-feedback';
+  });
+
+  IK.tabs((id) => load(id, IK.store.get('last:' + id, 0)));
+})();
+</script>
+</body>
+</html>

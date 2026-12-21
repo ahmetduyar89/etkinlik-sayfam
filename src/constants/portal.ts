@@ -16,7 +16,7 @@
 //       Defterlerim → 'notebooks'). Kabuk gerisini halleder.
 // ─────────────────────────────────────────────────────────────────────
 import type { LucideIcon } from 'lucide-react';
-import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, School, Send, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
+import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, School, Send, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
 import type { MainView } from '../types';
 
 export type ModuleKind = 'internal' | 'static' | 'folder';
@@ -460,6 +460,40 @@ export const PORTAL_MODULES: PortalModule[] = [
         },
         kind: 'static',
         href: '/mahallem-haritam/',
+        status: 'ready',
+        level: 'ilkokul',
+    },
+    {
+        id: 'simetri-tamamla',
+        title: 'Simetri ile Tamamla',
+        description:
+            'Kareli kâğıtta yarım kalan resimleri tamamlama: böcek ve kelebekleri ayna simetrisiyle, göl manzaralarını su yansımasıyla, desenleri dönme simetrisiyle bitir.',
+        meta: 'Ayna Simetrisi · Su Yansıması · Dönme Simetrisi',
+        icon: FlipHorizontal2,
+        accent: {
+            icon: 'from-purple-500 to-orange-400',
+            strip: 'from-purple-300 via-orange-300 to-amber-200',
+            glow: 'rgba(147, 51, 234, 0.28)',
+        },
+        kind: 'static',
+        href: '/simetri-tamamla/',
+        status: 'ready',
+        level: 'ilkokul',
+    },
+    {
+        id: 'batar-yuzer',
+        title: 'Batar mı, Yüzer mi?',
+        description:
+            'Tahmin et ve dene: 20 nesneyi suya bırakıp sonucu gözle, hamurdan kayık yapıp bilye yükle, tuzlu suda yumurtayı yüzdür. Yazdırılabilir gözlem formuyla.',
+        meta: 'Tahmin Et ve Dene · Hamur Kayık · Tuzlu Su',
+        icon: Sailboat,
+        accent: {
+            icon: 'from-sky-500 to-cyan-400',
+            strip: 'from-sky-300 via-cyan-300 to-teal-200',
+            glow: 'rgba(2, 132, 199, 0.28)',
+        },
+        kind: 'static',
+        href: '/batar-yuzer/',
         status: 'ready',
         level: 'ilkokul',
     },
