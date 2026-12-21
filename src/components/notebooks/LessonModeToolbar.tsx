@@ -17,6 +17,8 @@ interface LessonModeToolbarProps {
     onOpenPdf?: () => void;
     /** Tam ekrana alınacak öğe; sunum modunda tüm çalışma alanı verilir. */
     fullscreenTarget?: RefObject<HTMLElement>;
+    /** Tam ekran düğmesinde metin de gösterilsin (menü içinde). */
+    fullscreenLabel?: boolean;
 }
 
 export function LessonModeToolbar({
@@ -27,6 +29,7 @@ export function LessonModeToolbar({
     onShare,
     onOpenPdf,
     fullscreenTarget,
+    fullscreenLabel,
 }: LessonModeToolbarProps) {
     const toggle = (id: LessonOverlay) => onOverlayChange(overlay === id ? 'none' : id);
 
@@ -81,7 +84,7 @@ export function LessonModeToolbar({
                 <Presentation className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Sunum</span>
             </button>
-            <FullscreenToggle target={fullscreenTarget} className="ml-0.5" />
+            <FullscreenToggle target={fullscreenTarget} className="ml-0.5" showLabel={fullscreenLabel} />
             {onShare && (
                 <>
                     <div className="w-px h-4 bg-outline-variant mx-1" />

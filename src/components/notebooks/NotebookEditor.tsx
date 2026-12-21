@@ -155,6 +155,10 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
     const confirm = useConfirm();
 
     const [isLoading, setIsLoading] = React.useState(true);
+    /** İçerik okunamadıysa gösterilen hata; doluyken defter açılmaz. */
+    const [loadError, setLoadError] = React.useState<string | null>(null);
+    /** "Tekrar dene" her basışta yükleme efektini yeniden çalıştırır. */
+    const [loadAttempt, setLoadAttempt] = React.useState(0);
     const [initialStrokes, setInitialStrokes] = React.useState<Stroke[][] | null>(null);
     const [boxesByPage, setBoxesByPage] = React.useState<TextBoxData[][]>([[]]);
     const [pageInfo, setPageInfo] = React.useState({ current: 0, total: 1 });
@@ -388,18 +392,22 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                 // parçalar ilk kayıtta silinsin.
                 chunksRef.current = new Array<string>(content.chunkCount).fill('');
                 revRef.current = content.rev;
-            } catch {
-                // İçerik okunamadıysa boş sayfa açılır ama otomatik kayıt
-                // kilitlenir: aksi halde ilk kayıt gerçek içeriği silerdi.
-                if (alive) {
-                    setSaveBlock('load');
-                    saveBlockRef.current = 'load';
-                }
-                toast.error(
-                    'Defter içeriği yüklenemedi. Veriyi korumak için kayıt durduruldu; sayfayı yenileyin.'
+            } catch (e) {
+                // İçerik okunamadıysa defter açılmaz: boş sayfada çizilenler
+                // kaydedilemezdi (ilk kayıt gerçek içeriği silerdi). Kayıt
+                // kilitlenir ve kullanıcıya "Tekrar dene" ekranı gösterilir.
+                saveBlockRef.current = 'load';
+                if (!alive) return;
+                setSaveBlock('load');
+                setLoadError(
+                    firestoreErrorMessage(e, 'Defter içeriği okunamadı. Bağlantınızı kontrol edip tekrar deneyin.')
                 );
+                return;
             }
             if (!alive) return;
+            setLoadError(null);
+            setSaveBlock(null);
+            saveBlockRef.current = null;
             const targetTotal = Math.max(pages.length, notebook.pdf_total_pages || notebook.page_count || 1);
             while (pages.length < targetTotal) {
                 pages.push(emptyPage());
@@ -419,7 +427,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
             alive = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [notebook.id]);
+    }, [notebook.id, loadAttempt]);
 
     const resumePage = React.useRef<number | null>(null);
     // DrawingCanvas sizes its backing store in its mount effect before we fit the page.
@@ -1915,8 +1923,8 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                 {saveBlock ? <button type="button" className="nb-save-warning" onClick={() => saveBlock === 'conflict' && void resolveConflict()}
                     title={saveBlock === 'conflict' ? 'Kayıt çakışmasını çöz' : saveBlock === 'full' ? 'Defter dolu; otomatik kayıt durdu' : 'Otomatik kayıt durduruldu'}>
                     <AlertTriangle size={14}/>{saveBlock === 'conflict' ? 'Çakışma' : 'Kayıt durdu'}</button>
-                    : <span className="nb-save-state" title={saveState === 'saving' ? 'Kaydediliyor' : saveState === 'error' ? 'Kaydedilemedi; otomatik yeniden deneniyor' : 'Buluta otomatik kaydedilir'}>
-                        {saveState === 'saving' ? <Loader2 size={12} className="animate-spin"/> : saveState === 'error' ? <AlertTriangle size={12} color="#b42335"/> : <span/>}<small>{saveState === 'saving' ? 'Kaydediliyor' : saveState === 'error' ? 'Yeniden deniyor' : 'Kayıtlı'}</small>
+                    : <span className={`nb-save-state is-${saveState}`} role="status" aria-live="polite" title={saveState === 'saving' ? 'Kaydediliyor' : saveState === 'error' ? 'Kaydedilemedi; otomatik yeniden deneniyor' : 'Buluta otomatik kaydedilir'}>
+                        {saveState === 'saving' ? <Loader2 size={12} className="animate-spin"/> : saveState === 'error' ? <AlertTriangle size={12} color="#b42335"/> : <span/>}<small>{saveState === 'saving' ? 'Kaydediliyor…' : saveState === 'error' ? 'Yeniden deniyor' : saveState === 'saved' ? 'Kaydedildi' : 'Kayıtlı'}</small>
                     </span>}
                 <button type="button" className="nb-icon nb-save-button" onClick={() => void manualSave()} disabled={manualSaving || isLoading} title="Şimdi kaydet (Ctrl+S)" aria-label="Defteri şimdi kaydet">{manualSaving ? <Loader2 size={17} className="animate-spin"/> : <Save size={17}/>}</button>
             </div>
@@ -1930,6 +1938,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                     <button type="button" className="nb-icon" onClick={() => canvasRef.current?.prevPage()} disabled={pageInfo.current === 0} aria-label="Önceki sayfa"><ChevronLeft size={16}/></button>
                     <button type="button" className="nb-page-shortcut" onClick={handleJumpToPage} aria-label="Sayfaya git">{pageInfo.current + 1} / {pageInfo.total}</button>
                     <button type="button" className="nb-icon" onClick={() => canvasRef.current?.nextPage()} disabled={pageInfo.current >= pageInfo.total - 1} aria-label="Sonraki sayfa"><ChevronRight size={16}/></button>
+                    <button type="button" className="nb-icon nb-add-page" onClick={handleAddPage} title="Sona yeni sayfa ekle" aria-label="Yeni sayfa ekle"><Plus size={17}/></button>
                 </div>
                 <div className="nb-menu-anchor">
                     <button type="button" className={`nb-icon ${editorMenu === 'document' ? 'is-active' : ''}`} onClick={() => setEditorMenu(editorMenu === 'document' ? null : 'document')} title="Diğer defter işlemleri" aria-label="Diğer defter işlemleri" aria-expanded={editorMenu === 'document'}><MoreHorizontal size={21}/></button>
@@ -1952,7 +1961,7 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                         </>}
                         {pageInfo.total > 1 && <button type="button" className="nb-menu-item nb-danger" onClick={() => void handleDeletePage()}><Trash2 size={16}/> Bu sayfayı sil</button>}
                         <hr/>
-                        <div className="nb-menu-lesson"><LessonModeToolbar overlay={overlay} onOverlayChange={setOverlay} presenting={presenting} onPresentingChange={v => {setPresenting(v);setEditorMenu(null);}} fullscreenTarget={stageRef}/></div>
+                        <div className="nb-menu-lesson"><LessonModeToolbar overlay={overlay} onOverlayChange={setOverlay} presenting={presenting} onPresentingChange={v => {setPresenting(v);setEditorMenu(null);}} fullscreenTarget={stageRef} fullscreenLabel/></div>
                         <button type="button" className="nb-menu-item" onClick={() => {setHideHeader(true);setEditorMenu(null);setShowPages(false);}}><Maximize2 size={16}/> Odak modunu aç</button>
                     </div>}
                 </div>
@@ -2126,7 +2135,37 @@ export function NotebookEditor({ notebook, onClose, onMetaChange: persistMeta }:
                     )
                 )}
 
-                {isLoading || initialStrokes === null ? (
+                {loadError ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center" role="alert">
+                        <AlertTriangle size={32} className="text-red-500" />
+                        <div className="max-w-md space-y-2">
+                            <p className="font-bold text-on-surface">Defter açılamadı</p>
+                            <p className="text-sm text-on-surface-variant">{loadError}</p>
+                            <p className="text-xs text-on-surface-variant">
+                                Verilerinizi korumak için defter boş olarak açılmadı ve hiçbir şey kaydedilmedi.
+                            </p>
+                        </div>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-bold text-white"
+                                onClick={() => {
+                                    setLoadError(null);
+                                    setLoadAttempt((n) => n + 1);
+                                }}
+                            >
+                                <RotateCw size={16} /> Tekrar dene
+                            </button>
+                            <button
+                                type="button"
+                                className="rounded-full border border-outline-variant px-4 py-2 text-sm font-bold"
+                                onClick={onClose}
+                            >
+                                Kapat
+                            </button>
+                        </div>
+                    </div>
+                ) : isLoading || initialStrokes === null ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                         <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
                         <p className="text-on-surface-variant font-bold uppercase tracking-widest text-[10px]">

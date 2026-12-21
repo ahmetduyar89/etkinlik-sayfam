@@ -15,7 +15,7 @@ export type PencilDoubleTapAction = 'switchEraser' | 'switchPrevious' | 'showCol
 type StrokeCompletedListener = (stroke: Stroke) => void;
 type DoubleTapListener = (action?: PencilDoubleTapAction) => void;
 type SqueezeListener = () => void;
-type HoverListener = (data: { x: number; y: number; altitude?: number; azimuth?: number; roll?: number }) => void;
+type HoverListener = (data: { x: number; y: number; altitude?: number; azimuth?: number; roll?: number; ended?: boolean }) => void;
 
 interface WebkitMessageHandler {
     postMessage: (message: Record<string, unknown>) => void;
@@ -32,7 +32,7 @@ declare global {
             onStrokeCompleted: (payload: NativeInkStrokePayload) => void;
             onPencilDoubleTap: (action?: PencilDoubleTapAction) => void;
             onPencilSqueeze: () => void;
-            onPencilHover: (data: { x: number; y: number; altitude?: number; azimuth?: number; roll?: number }) => void;
+            onPencilHover: (data: { x: number; y: number; altitude?: number; azimuth?: number; roll?: number; ended?: boolean }) => void;
         };
     }
 }
@@ -112,6 +112,16 @@ class NativeInkBridge {
             pageWidth: pageBox?.w,
             pageHeight: pageBox?.h,
         });
+    }
+
+    /** Yerel kalem katmanının kaplayacağı tuval dikdörtgeni (CSS pikseli). */
+    setCanvasRect(rect: { x: number; y: number; width: number; height: number }): void {
+        this.postToNative('setCanvasRect', rect);
+    }
+
+    /** Yerel kalem katmanını geçici olarak kapatır/açar (ör. tuvalin üstünde panel açıkken). */
+    setEnabled(enabled: boolean): void {
+        this.postToNative('setEnabled', { enabled });
     }
 
     undo(): void {

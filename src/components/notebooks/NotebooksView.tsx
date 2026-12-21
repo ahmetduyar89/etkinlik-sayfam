@@ -4,6 +4,11 @@
 // altında içinde bulunulan klasörün içeriği listelenir.
 import React from 'react';
 import {
+    AlertTriangle,
+    ArrowLeft,
+    ArrowUpDown,
+    BookOpen,
+    ChevronDown,
     ChevronRight,
     Eye,
     Folder,
@@ -14,13 +19,15 @@ import {
     Link2,
     List,
     MonitorPlay,
-    MoreVertical,
+    MoreHorizontal,
     NotebookPen,
     PencilLine,
     Plus,
     Presentation,
     Search,
+    Star,
     Trash2,
+    X,
     FileText,
     Loader2,
 } from 'lucide-react';
@@ -33,7 +40,8 @@ import {
     deletePdfFromCloud,
     clearPdfDocCache,
 } from '../../lib/pdfStorage';
-import { pdfBoxFromPoints } from '../../constants/pageSizes';
+import { pageDims, pdfBoxFromPoints } from '../../constants/pageSizes';
+import { paperBackground } from './paper';
 import { cn } from '../../utils/cn';
 import { copyText } from '../../utils/clipboard';
 import { Modal } from '../common/Modal';
@@ -49,7 +57,7 @@ import { firestoreErrorMessage } from './errors';
 import { ActivityPreviewModal } from '../activities/ActivityPreviewModal';
 import { formatGradeLevel } from '../../constants/education';
 import { DEFAULT_GEOMETRI_FOLDERS, GEOMETRI_10_ACTIVITIES } from '../../constants/activities-10-geometri';
-import type { Activity, DriveFolder, Notebook, NotebookKind } from '../../types';
+import type { Activity, DriveFolder, Notebook, NotebookKind, PaperStyle } from '../../types';
 
 type MoveTarget =
     | { kind: 'folder'; id: string; name: string }
@@ -68,6 +76,239 @@ function formatDate(value?: string): string {
     }) + ' ' + d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 }
 
+type FilterMode = 'all' | 'notebook' | 'whiteboard' | 'pdf' | 'favorites';
+type SortMode = 'recent' | 'created' | 'name';
+
+const FILTERS: ReadonlyArray<{ id: FilterMode; label: string }> = [
+    { id: 'all', label: 'Tümü' },
+    { id: 'notebook', label: 'Defterler' },
+    { id: 'whiteboard', label: 'Beyaz tahtalar' },
+    { id: 'pdf', label: 'PDF' },
+    { id: 'favorites', label: 'Favoriler' },
+];
+
+const LIST_ROW =
+    'grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_130px_90px_150px_84px] items-center gap-4 px-4 py-2.5 border-b border-outline-variant/70 last:border-b-0 first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-surface-container-low cursor-pointer transition-colors focus-visible:outline-none focus-visible:bg-primary/[0.05]';
+
+function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+    try {
+        const v = localStorage.getItem(key) as T | null;
+        return v && allowed.includes(v) ? v : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function writePref(key: string, value: string) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        /* isteğe bağlı */
+    }
+}
+
+/** "Az önce", "3 sa önce", "Dün", "12 Ara" gibi kısa göreli tarih. */
+function relativeDate(value?: string): string {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    const diff = Date.now() - d.getTime();
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return 'Az önce';
+    if (min < 60) return `${min} dk önce`;
+    const hours = Math.floor(min / 60);
+    const today = new Date();
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    if (d.getTime() >= startOfToday) return `${hours} sa önce`;
+    if (d.getTime() >= startOfToday - 86400000) return 'Dün';
+    const days = Math.ceil((startOfToday - d.getTime()) / 86400000);
+    if (days < 7) return `${days} gün önce`;
+    return d.toLocaleDateString('tr-TR', {
+        day: 'numeric',
+        month: 'short',
+        ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' as const } : {}),
+    });
+}
+
+function kindLabel(n: Notebook): string {
+    if (n.pdf_id) return 'PDF';
+    return n.kind === 'whiteboard' ? 'Beyaz tahta' : 'Defter';
+}
+
+function KindDot({ notebook: n }: { notebook: Notebook }) {
+    return (
+        <span
+            aria-hidden="true"
+            className={cn(
+                'w-2 h-2 rounded-full flex-shrink-0',
+                n.pdf_id ? 'bg-rose-500' : n.kind === 'whiteboard' ? 'bg-emerald-500' : 'bg-primary'
+            )}
+        />
+    );
+}
+
+function folderCountLabel(c: { folders: number; notebooks: number; activities: number }, short = false): string {
+    const parts = [
+        c.folders > 0 && `${c.folders} klasör`,
+        (c.notebooks > 0 || short) && `${c.notebooks} defter`,
+        c.activities > 0 && `${c.activities} etkinlik`,
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'Boş';
+}
+
+function activityMeta(a: Activity): string {
+    return [
+        'Etkinlik',
+        a.subject,
+        a.grade_level ? formatGradeLevel(a.grade_level) : '',
+        activityFolderIds(a).length > 1 ? `${activityFolderIds(a).length} klasörde` : '',
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
+
+/**
+ * Defterin kapağı: sayfa oranında, kendi kağıt deseni ve zemin rengiyle
+ * çizilmiş küçük bir yaprak. Defterlerde solda cilt şeridi, PDF'lerde
+ * belge simgesi bulunur; böylece türler bir bakışta ayırt edilir.
+ */
+function NotebookCover({ notebook: n, small = false }: { notebook: Notebook; small?: boolean }) {
+    const dims = n.pdf_box ?? pageDims(n.page_size) ?? { w: 4, h: 3 };
+    const portrait = dims.h >= dims.w;
+    const bg = n.bg_color || '#ffffff';
+    const paper: PaperStyle = n.paper || (n.kind === 'whiteboard' ? 'blank' : 'grid');
+    const sheet: React.CSSProperties = {
+        aspectRatio: `${dims.w} / ${dims.h}`,
+        ...(portrait ? { height: '100%', maxWidth: '100%' } : { width: '100%', maxHeight: '100%' }),
+    };
+
+    if (n.pdf_id) {
+        return (
+            <div
+                style={sheet}
+                className={cn(
+                    'relative bg-white overflow-hidden ring-1 ring-black/[0.06]',
+                    small ? 'rounded-[3px]' : 'rounded-[6px] shadow-[0_1px_2px_rgba(15,23,42,0.08),0_10px_24px_-10px_rgba(15,23,42,0.35)]'
+                )}
+            >
+                {!small && (
+                    <div className="absolute inset-x-[14%] top-[16%] space-y-[7%]">
+                        <div className="h-[5px] w-3/5 rounded-full bg-slate-300" />
+                        {[100, 92, 96, 70, 88, 94, 60].map((w, i) => (
+                            <div key={i} className="h-[3px] rounded-full bg-slate-200" style={{ width: `${w}%` }} />
+                        ))}
+                    </div>
+                )}
+                <span
+                    className={cn(
+                        'absolute font-bold text-white bg-rose-500',
+                        small ? 'inset-x-0 bottom-0 text-[6px] text-center leading-[9px]' : 'left-2 bottom-2 text-[10px] px-1.5 py-0.5 rounded-md tracking-wide'
+                    )}
+                >
+                    PDF
+                </span>
+            </div>
+        );
+    }
+
+    const isNotebook = n.kind !== 'whiteboard';
+    return (
+        <div
+            style={{ ...sheet, ...paperBackground(paper, bg, { scale: small ? 0.18 : 0.42, tx: 0, ty: 0 }) }}
+            className={cn(
+                'relative overflow-hidden ring-1 ring-black/[0.06]',
+                small
+                    ? 'rounded-[3px]'
+                    : isNotebook
+                    ? 'rounded-r-[7px] rounded-l-[3px] shadow-[0_1px_2px_rgba(15,23,42,0.08),0_10px_24px_-10px_rgba(15,23,42,0.35)]'
+                    : 'rounded-[6px] shadow-[0_1px_2px_rgba(15,23,42,0.08),0_10px_24px_-10px_rgba(15,23,42,0.35)]'
+            )}
+        >
+            {isNotebook && (
+                <span
+                    aria-hidden="true"
+                    className={cn('absolute inset-y-0 left-0 bg-primary/85', small ? 'w-[3px]' : 'w-[7px]')}
+                />
+            )}
+            {!isNotebook && !small && (
+                <Presentation className="absolute right-2 bottom-2 w-4 h-4 text-emerald-600/70" />
+            )}
+        </div>
+    );
+}
+
+function EmptyState({
+    kind,
+    onClearSearch,
+    onShowAll,
+    onCreate,
+    onImportPdf,
+    onCreateFolder,
+}: {
+    kind: 'search' | 'favorites' | 'filter' | 'folder';
+    onClearSearch: () => void;
+    onShowAll: () => void;
+    onCreate: (kind: NotebookKind) => void;
+    onImportPdf: () => void;
+    onCreateFolder: () => void;
+}) {
+    const copy = {
+        search: { icon: <Search className="w-6 h-6" />, title: 'Sonuç bulunamadı', text: 'Farklı bir kelimeyle aramayı deneyin.' },
+        favorites: {
+            icon: <Star className="w-6 h-6" />,
+            title: 'Henüz favori yok',
+            text: 'Sık kullandığınız defterlerin yıldızına dokunun; burada toplansın.',
+        },
+        filter: { icon: <List className="w-6 h-6" />, title: 'Bu türde öğe yok', text: 'Bu klasörde seçtiğiniz türde bir şey bulunmuyor.' },
+        folder: {
+            icon: <NotebookPen className="w-6 h-6" />,
+            title: 'Bu klasör henüz boş',
+            text: 'İlk defterinizi oluşturun ya da bir PDF açıp üzerine yazmaya başlayın.',
+        },
+    }[kind];
+
+    return (
+        <div className="py-16 px-6 rounded-[24px] border border-dashed border-outline-variant bg-white/60 flex flex-col items-center text-center">
+            <span className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                {copy.icon}
+            </span>
+            <h3 className="text-[17px] font-bold font-headline-md text-on-surface m-0">{copy.title}</h3>
+            <p className="text-[13.5px] text-on-surface-variant mt-1.5 max-w-sm">{copy.text}</p>
+            <div className="flex flex-wrap justify-center gap-2 mt-6">
+                {kind === 'search' && (
+                    <button type="button" onClick={onClearSearch} className={EMPTY_BTN}>
+                        <X className="w-4 h-4" /> Aramayı temizle
+                    </button>
+                )}
+                {(kind === 'favorites' || kind === 'filter') && (
+                    <button type="button" onClick={onShowAll} className={EMPTY_BTN}>
+                        Tümünü göster
+                    </button>
+                )}
+                {kind === 'folder' && (
+                    <>
+                        <button type="button" onClick={() => onCreate('notebook')} className={cn(EMPTY_BTN, 'bg-primary text-white border-primary hover:brightness-105')}>
+                            <NotebookPen className="w-4 h-4" /> Not defteri
+                        </button>
+                        <button type="button" onClick={() => onCreate('whiteboard')} className={EMPTY_BTN}>
+                            <Presentation className="w-4 h-4 text-emerald-600" /> Beyaz tahta
+                        </button>
+                        <button type="button" onClick={onImportPdf} className={EMPTY_BTN}>
+                            <FileText className="w-4 h-4 text-rose-600" /> PDF aç
+                        </button>
+                        <button type="button" onClick={onCreateFolder} className={EMPTY_BTN}>
+                            <FolderPlus className="w-4 h-4 text-on-surface-variant" /> Klasör
+                        </button>
+                    </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+const EMPTY_BTN =
+    'inline-flex items-center gap-2 h-10 px-4 rounded-full border border-outline-variant bg-white text-[13.5px] font-semibold text-on-surface hover:border-on-surface-variant/40 transition-all';
+
 export function NotebooksView() {
     const foldersHandler = useFirestore<DriveFolder>('folders');
     const notebooksHandler = useFirestore<Notebook>('notebooks');
@@ -83,7 +324,21 @@ export function NotebooksView() {
 
     const [currentFolderId, setCurrentFolderId] = React.useState<string | null>(null);
     const [search, setSearch] = React.useState('');
-    const [viewMode, setViewMode] = React.useState<'list' | 'grid'>('list');
+    const [viewMode, setViewModeState] = React.useState<'list' | 'grid'>(() =>
+        readPref('notebooks_view', ['list', 'grid'] as const, 'grid')
+    );
+    const setViewMode = (v: 'list' | 'grid') => {
+        setViewModeState(v);
+        writePref('notebooks_view', v);
+    };
+    const [sort, setSortState] = React.useState<SortMode>(() =>
+        readPref<SortMode>('notebooks_sort', ['recent', 'created', 'name'], 'recent')
+    );
+    const setSort = (v: SortMode) => {
+        setSortState(v);
+        writePref('notebooks_sort', v);
+    };
+    const [filter, setFilter] = React.useState<FilterMode>('all');
     const [isNewMenuOpen, setIsNewMenuOpen] = React.useState(false);
     const [openMenuId, setOpenMenuId] = React.useState<string | null>(null);
     const [moveTarget, setMoveTarget] = React.useState<MoveTarget | null>(null);
@@ -148,8 +403,15 @@ export function NotebooksView() {
             setIsNewMenuOpen(false);
             setOpenMenuId(null);
         };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') close();
+        };
         window.addEventListener('click', close);
-        return () => window.removeEventListener('click', close);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            window.removeEventListener('click', close);
+            window.removeEventListener('keydown', onKey);
+        };
     }, []);
 
     const folderById = React.useMemo(() => {
@@ -186,10 +448,46 @@ export function NotebooksView() {
         const list = needle
             ? notebooks.filter((n) => n.title.toLocaleLowerCase('tr').includes(needle))
             : notebooks.filter((n) => (n.parent_id ?? null) === currentFolderId);
-        return [...list].sort((a, b) =>
-            (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || '')
-        );
-    }, [notebooks, currentFolderId, needle]);
+        return [...list].sort((a, b) => {
+            if (sort === 'name') return a.title.localeCompare(b.title, 'tr', { numeric: true });
+            if (sort === 'created') return (b.created_at || '').localeCompare(a.created_at || '');
+            return (b.updated_at || b.created_at || '').localeCompare(a.updated_at || a.created_at || '');
+        });
+    }, [notebooks, currentFolderId, needle, sort]);
+
+    /** Tür filtresi uygulanmış defterler (sayım filtresiz listeden yapılır). */
+    const filteredNotebooks = React.useMemo(() => {
+        switch (filter) {
+            case 'notebook':
+                return visibleNotebooks.filter((n) => !n.pdf_id && n.kind !== 'whiteboard');
+            case 'whiteboard':
+                return visibleNotebooks.filter((n) => !n.pdf_id && n.kind === 'whiteboard');
+            case 'pdf':
+                return visibleNotebooks.filter((n) => !!n.pdf_id);
+            case 'favorites':
+                return visibleNotebooks.filter((n) => n.favorite);
+            default:
+                return visibleNotebooks;
+        }
+    }, [visibleNotebooks, filter]);
+
+    /** Arama sonuçlarında öğenin bulunduğu klasör yolu. */
+    const folderPath = React.useCallback(
+        (id: string | null | undefined): string => {
+            const names: string[] = [];
+            const guard = new Set<string>();
+            let cur = id ?? null;
+            while (cur && !guard.has(cur)) {
+                guard.add(cur);
+                const f = folderById.get(cur);
+                if (!f) break;
+                names.unshift(f.name);
+                cur = f.parent_id;
+            }
+            return names.length ? names.join(' › ') : 'Defterlerim';
+        },
+        [folderById]
+    );
 
     /**
      * Etkinlikler yalnızca eklendikleri klasörün içinde görünür; ana klasörde
@@ -348,6 +646,14 @@ export function NotebooksView() {
         if (!title?.trim()) return;
         try {
             await notebooksHandler.update(n.id, { title: title.trim() });
+        } catch {
+            toast.error('Defter güncellenemedi.');
+        }
+    };
+
+    const toggleFavorite = async (n: Notebook) => {
+        try {
+            await notebooksHandler.update(n.id, { favorite: !n.favorite });
         } catch {
             toast.error('Defter güncellenemedi.');
         }
@@ -590,31 +896,37 @@ export function NotebooksView() {
                 return;
             }
             const rect = btnRef.current?.getBoundingClientRect();
-            setDropUp(!!rect && rect.bottom + 168 > window.innerHeight);
+            setDropUp(!!rect && rect.bottom + 220 > window.innerHeight);
             setOpenMenuId(id);
         };
 
         return (
             <div
-                className={cn('relative', isOpen && 'z-40')}
+                className={cn('relative flex-shrink-0', isOpen && 'z-40')}
                 onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
             >
                 <button
                     ref={btnRef}
+                    type="button"
                     onClick={toggle}
                     aria-label="Seçenekler"
                     aria-haspopup="menu"
                     aria-expanded={isOpen}
-                    className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors"
+                    className={cn(
+                        'w-9 h-9 inline-flex items-center justify-center rounded-full text-on-surface-variant transition-colors',
+                        'hover:bg-surface-container-highest hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                        isOpen && 'bg-surface-container-highest text-on-surface'
+                    )}
                 >
-                    <MoreVertical className="w-4 h-4" />
+                    <MoreHorizontal className="w-[18px] h-[18px]" />
                 </button>
                 {isOpen && (
                     <div
                         role="menu"
                         className={cn(
-                            'absolute right-0 z-40 min-w-[184px] bg-white border border-outline-variant rounded-xl shadow-lg py-1.5',
-                            dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
+                            'absolute right-0 z-40 min-w-[200px] bg-white border border-outline-variant/80 rounded-2xl shadow-[0_16px_40px_rgba(15,23,42,0.14)] p-1.5',
+                            dropUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
                         )}
                     >
                         {children}
@@ -636,186 +948,313 @@ export function NotebooksView() {
         danger?: boolean;
     }) => (
         <button
+            type="button"
+            role="menuitem"
             onClick={() => {
                 setOpenMenuId(null);
                 onClick();
             }}
             className={cn(
-                'w-full flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium transition-colors',
-                danger
-                    ? 'text-red-500 hover:bg-red-50'
-                    : 'text-on-surface hover:bg-surface-container-high'
+                'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors text-left',
+                danger ? 'text-red-600 hover:bg-red-50' : 'text-on-surface hover:bg-surface-container-high'
             )}
         >
             {icon} {label}
         </button>
     );
 
+    const MenuDivider = () => <div className="my-1 h-px bg-outline-variant/70" role="separator" />;
+
+    /** Kart ve satırları klavyeyle de açılabilir yapar. */
+    const activate = (open: () => void) => ({
+        role: 'button' as const,
+        tabIndex: 0,
+        onClick: open,
+        onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                open();
+            }
+        },
+    });
+
+    const enterFolder = (id: string) => {
+        setSearch('');
+        setCurrentFolderId(id);
+    };
+
+    const folderMenu = (f: DriveFolder) => (
+        <RowMenu id={f.id}>
+            <MenuAction icon={<PencilLine className="w-4 h-4" />} label="Yeniden adlandır" onClick={() => renameFolder(f)} />
+            <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Taşı" onClick={() => setMoveTarget({ kind: 'folder', id: f.id, name: f.name })} />
+            <MenuDivider />
+            <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Sil" danger onClick={() => deleteFolder(f)} />
+        </RowMenu>
+    );
+
+    const notebookMenu = (n: Notebook) => (
+        <RowMenu id={n.id}>
+            <MenuAction icon={<BookOpen className="w-4 h-4" />} label="Aç" onClick={() => setOpenNotebookId(n.id)} />
+            <MenuAction
+                icon={<Star className="w-4 h-4" />}
+                label={n.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+                onClick={() => void toggleFavorite(n)}
+            />
+            <MenuAction icon={<PencilLine className="w-4 h-4" />} label="Yeniden adlandır" onClick={() => renameNotebook(n)} />
+            <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Taşı" onClick={() => setMoveTarget({ kind: 'notebook', id: n.id, name: n.title })} />
+            <MenuDivider />
+            <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Sil" danger onClick={() => deleteNotebook(n)} />
+        </RowMenu>
+    );
+
+    const activityMenu = (a: Activity) => (
+        <RowMenu id={a.id}>
+            <MenuAction icon={<Eye className="w-4 h-4" />} label="Aç / önizle" onClick={() => setPreviewActivityId(a.id)} />
+            <MenuAction icon={<Link2 className="w-4 h-4" />} label="Öğrenci linkini kopyala" onClick={() => handleCopyActivityLink(a)} />
+            <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Klasörlerini düzenle" onClick={() => setFolderEditActivityId(a.id)} />
+            <MenuDivider />
+            <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Klasörden çıkar" danger onClick={() => removeActivityFromFolder(a)} />
+        </RowMenu>
+    );
+
+    const FavoriteButton = ({ n, className }: { n: Notebook; className?: string }) => (
+        <button
+            type="button"
+            onClick={(e) => {
+                e.stopPropagation();
+                void toggleFavorite(n);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label={n.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle'}
+            aria-pressed={!!n.favorite}
+            className={cn(
+                'w-8 h-8 inline-flex items-center justify-center rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60',
+                n.favorite
+                    ? 'text-amber-500 opacity-100'
+                    : 'text-on-surface-variant/70 hover:text-amber-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100',
+                className
+            )}
+        >
+            <Star className="w-[17px] h-[17px]" fill={n.favorite ? 'currentColor' : 'none'} />
+        </button>
+    );
+
+    const SectionTitle = ({ label, count }: { label: string; count: number }) => (
+        <div className="flex items-center gap-2 mb-3">
+            <h2 className="text-[12px] font-bold uppercase tracking-[0.08em] text-on-surface-variant m-0">{label}</h2>
+            <span className="text-[11px] font-semibold text-on-surface-variant/80 bg-surface-container-high rounded-full px-2 py-0.5">
+                {count}
+            </span>
+        </div>
+    );
+
+    const showFolders = filter === 'all' && visibleFolders.length > 0;
+    const showActivities = filter === 'all' && visibleActivities.length > 0;
+    const showNewCard = !needle && (filter === 'all' || filter === 'notebook');
+    const isEmpty = !showFolders && !showActivities && filteredNotebooks.length === 0;
+
+    const pageTitle = needle
+        ? `“${search.trim()}” araması`
+        : breadcrumb.length
+        ? breadcrumb[breadcrumb.length - 1].name
+        : 'Defterlerim';
+
+    const summary = [
+        visibleFolders.length > 0 && `${visibleFolders.length} klasör`,
+        `${visibleNotebooks.length} defter`,
+        visibleActivities.length > 0 && `${visibleActivities.length} etkinlik`,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+
     return (
-        <div className="flex-1 min-w-0 px-4 sm:px-6 py-6 pb-20">
-            {/* Üst şerit: yol + arama + görünüm + Yeni */}
-            <div className="bg-white border border-outline-variant rounded-[18px] px-4 sm:px-5 py-3.5 mb-5 flex items-center gap-3 flex-wrap">
-                <nav className="flex items-center gap-1 min-w-0 flex-1" aria-label="Klasör yolu">
-                    <button
-                        onClick={() => setCurrentFolderId(null)}
-                        className={cn(
-                            'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[13.5px] font-semibold transition-colors',
-                            currentFolderId === null
-                                ? 'text-on-surface'
-                                : 'text-on-surface-variant hover:bg-surface-container-high'
-                        )}
-                    >
-                        <Home className="w-4 h-4" /> Defterlerim
-                    </button>
-                    {breadcrumb.map((f, i) => (
-                        <React.Fragment key={f.id}>
-                            <ChevronRight className="w-3.5 h-3.5 text-on-surface-variant/60 flex-shrink-0" />
+        <div className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-6 pb-24">
+            {/* ── Başlık ─────────────────────────────────────────────── */}
+            <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 mb-6">
+                <div className="min-w-0">
+                    <nav className="flex items-center gap-0.5 min-w-0 mb-1.5 -ml-2" aria-label="Klasör yolu">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSearch('');
+                                setCurrentFolderId(null);
+                            }}
+                            className={cn(
+                                'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[13px] font-semibold transition-colors',
+                                currentFolderId === null && !needle
+                                    ? 'text-primary'
+                                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+                            )}
+                        >
+                            <Home className="w-3.5 h-3.5" /> Defterlerim
+                        </button>
+                        {breadcrumb.map((f) => (
+                            <React.Fragment key={f.id}>
+                                <ChevronRight className="w-3.5 h-3.5 text-on-surface-variant/50 flex-shrink-0" />
+                                <button
+                                    type="button"
+                                    onClick={() => enterFolder(f.id)}
+                                    className="px-2 py-1 rounded-lg text-[13px] font-semibold truncate max-w-[180px] text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+                                >
+                                    {f.name}
+                                </button>
+                            </React.Fragment>
+                        ))}
+                    </nav>
+                    <div className="flex items-center gap-3 min-w-0">
+                        {currentFolderId && !needle && (
                             <button
-                                onClick={() => setCurrentFolderId(f.id)}
+                                type="button"
+                                onClick={() => setCurrentFolderId(currentFolder?.parent_id ?? null)}
+                                aria-label="Üst klasöre dön"
+                                className="w-9 h-9 flex-shrink-0 inline-flex items-center justify-center rounded-full border border-outline-variant bg-white text-on-surface-variant hover:text-on-surface hover:border-on-surface-variant/40 transition-colors"
+                            >
+                                <ArrowLeft className="w-4 h-4" />
+                            </button>
+                        )}
+                        <h1 className="text-[26px] sm:text-[30px] leading-tight font-bold tracking-[-0.02em] font-headline-md text-on-surface m-0 truncate">
+                            {pageTitle}
+                        </h1>
+                    </div>
+                    {!isLoading && <p className="text-[13.5px] text-on-surface-variant mt-1">{summary}</p>}
+                </div>
+
+                <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <div className="flex items-center gap-2">
+                    <label className="relative inline-flex items-center h-9 bg-white border border-outline-variant rounded-full pl-3 pr-2 text-[13px] font-semibold text-on-surface-variant hover:border-on-surface-variant/40 transition-colors">
+                        <ArrowUpDown className="w-3.5 h-3.5 mr-1.5 flex-shrink-0" />
+                        <span className="sr-only">Sırala</span>
+                        <select
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value as SortMode)}
+                            className="appearance-none bg-transparent bg-none border-0 shadow-none py-0 pl-0 pr-5 h-full text-[13px] font-semibold leading-none outline-none focus:outline-none focus:ring-0 cursor-pointer text-on-surface"
+                        >
+                            <option value="recent">Son düzenlenen</option>
+                            <option value="created">Oluşturulma</option>
+                            <option value="name">Ada göre (A–Z)</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 pointer-events-none" />
+                    </label>
+
+                    <div className="flex bg-surface-container-high rounded-full p-[3px]" role="group" aria-label="Görünüm">
+                        {(
+                            [
+                                { id: 'grid', label: 'Kart görünümü', icon: <LayoutGrid className="w-4 h-4" /> },
+                                { id: 'list', label: 'Liste görünümü', icon: <List className="w-4 h-4" /> },
+                            ] as const
+                        ).map((v) => (
+                            <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => setViewMode(v.id)}
+                                aria-label={v.label}
+                                aria-pressed={viewMode === v.id}
                                 className={cn(
-                                    'px-2.5 py-1.5 rounded-lg text-[13.5px] font-semibold truncate max-w-[180px] transition-colors',
-                                    i === breadcrumb.length - 1
-                                        ? 'text-on-surface'
-                                        : 'text-on-surface-variant hover:bg-surface-container-high'
+                                    'w-[34px] h-[30px] inline-flex items-center justify-center rounded-full transition-all',
+                                    viewMode === v.id ? 'bg-white text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'
                                 )}
                             >
-                                {f.name}
+                                {v.icon}
                             </button>
-                        </React.Fragment>
-                    ))}
-                </nav>
-
-                <div className="flex items-center gap-2.5 bg-surface-container-high focus-within:bg-white focus-within:ring-2 focus-within:ring-primary/25 rounded-xl px-3 py-2 transition-all w-full sm:w-[240px]">
-                    <Search className="w-4 h-4 text-on-surface-variant flex-shrink-0" />
-                    <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Defter veya klasör ara…"
-                        aria-label="Defter veya klasör ara"
-                        className="flex-1 bg-transparent outline-none text-[13px] text-on-surface placeholder-on-surface-variant min-w-0"
-                    />
+                        ))}
+                    </div>
                 </div>
-
-                <div className="flex bg-surface-container-high rounded-[10px] p-[3px] gap-0.5">
-                    <button
-                        onClick={() => setViewMode('list')}
-                        aria-label="Liste görünümü"
-                        className={cn('p-1.5 rounded-lg', viewMode === 'list' ? 'bg-primary text-white' : 'text-on-surface-variant')}
-                    >
-                        <List className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={() => setViewMode('grid')}
-                        aria-label="Kart görünümü"
-                        className={cn('p-1.5 rounded-lg', viewMode === 'grid' ? 'bg-primary text-white' : 'text-on-surface-variant')}
-                    >
-                        <LayoutGrid className="w-4 h-4" />
-                    </button>
-                </div>
-
                 {/* + Yeni */}
-                <div className="relative" onClick={(e) => e.stopPropagation()}>
+                <div className="relative ml-auto" onClick={(e) => e.stopPropagation()}>
                     <button
+                        type="button"
                         onClick={() => setIsNewMenuOpen((v) => !v)}
                         aria-haspopup="menu"
                         aria-expanded={isNewMenuOpen}
-                        className="inline-flex items-center gap-1.5 bg-primary text-white px-4 py-2.5 rounded-xl text-[13.5px] font-semibold shadow-[0_4px_12px_rgba(99,102,241,0.28)] hover:-translate-y-0.5 hover:brightness-105 transition-all"
+                        className="inline-flex items-center gap-2 h-11 bg-primary text-white pl-4 pr-5 rounded-full text-[14px] font-semibold shadow-[0_6px_16px_rgba(99,102,241,0.32)] hover:brightness-105 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
                     >
-                        <Plus className="w-4 h-4" /> Yeni
+                        <Plus className="w-[18px] h-[18px]" /> Yeni
                     </button>
 
                     {isNewMenuOpen && (
                         <div
                             role="menu"
-                            className="responsive-popover absolute right-0 top-full mt-2 z-40 w-[340px] max-w-[calc(100vw-1.5rem)] bg-white border border-outline-variant rounded-[20px] shadow-[0_18px_44px_rgba(15,23,42,0.16)] p-3"
+                            className="responsive-popover absolute right-0 top-full mt-2 z-40 w-[360px] max-w-[calc(100vw-2rem)] bg-white border border-outline-variant/80 rounded-[22px] shadow-[0_24px_56px_rgba(15,23,42,0.18)] p-2"
                         >
-                            <div className="grid grid-cols-2 gap-2.5">
+                            {[
+                                {
+                                    key: 'notebook',
+                                    icon: <NotebookPen className="w-5 h-5" />,
+                                    tone: 'bg-indigo-50 text-primary',
+                                    title: 'Not defteri',
+                                    desc: 'Kareli, çizgili veya düz sayfalar',
+                                    run: () => void createNotebook('notebook'),
+                                },
+                                {
+                                    key: 'whiteboard',
+                                    icon: <Presentation className="w-5 h-5" />,
+                                    tone: 'bg-emerald-50 text-emerald-600',
+                                    title: 'Beyaz tahta',
+                                    desc: 'Derste anlatım için geniş alan',
+                                    run: () => void createNotebook('whiteboard'),
+                                },
+                                {
+                                    key: 'pdf',
+                                    icon: isImportingPdf ? <Loader2 className="w-5 h-5 animate-spin" /> : <FileText className="w-5 h-5" />,
+                                    tone: 'bg-rose-50 text-rose-600',
+                                    title: 'PDF içe aktar',
+                                    desc: 'Kitap veya testi açıp üzerine yazın',
+                                    run: () => pdfInputRef.current?.click(),
+                                },
+                            ].map((item) => (
                                 <button
+                                    key={item.key}
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={item.key === 'pdf' && isImportingPdf}
                                     onClick={() => {
                                         setIsNewMenuOpen(false);
-                                        void createNotebook('notebook');
+                                        item.run();
                                     }}
-                                    className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-outline-variant hover:border-primary hover:bg-primary/5 transition-all"
+                                    className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-surface-container-high text-left transition-colors"
                                 >
-                                    <span className="w-full h-[76px] rounded-xl bg-[#eef2ff] border border-[#c7d2fe] flex items-center justify-center">
-                                        <NotebookPen className="w-7 h-7 text-primary" />
+                                    <span className={cn('w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0', item.tone)}>
+                                        {item.icon}
                                     </span>
-                                    <span className="text-[13px] font-semibold text-on-surface">Not Defteri</span>
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setIsNewMenuOpen(false);
-                                        void createNotebook('whiteboard');
-                                    }}
-                                    className="flex flex-col items-center gap-2 p-3 rounded-2xl border border-outline-variant hover:border-primary hover:bg-primary/5 transition-all"
-                                >
-                                    <span className="w-full h-[76px] rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] flex items-center justify-center">
-                                        <Presentation className="w-7 h-7 text-emerald-600" />
+                                    <span className="min-w-0">
+                                        <span className="block text-[14px] font-semibold text-on-surface">{item.title}</span>
+                                        <span className="block text-[12px] text-on-surface-variant">{item.desc}</span>
                                     </span>
-                                    <span className="text-[13px] font-semibold text-on-surface">Beyaz Tahta</span>
                                 </button>
-                            </div>
+                            ))}
 
-                            {/* GoodNotes Tarzı PDF Belgesi Aç / İçe Aktar */}
-                            <button
-                                onClick={() => {
-                                    setIsNewMenuOpen(false);
-                                    pdfInputRef.current?.click();
-                                }}
-                                disabled={isImportingPdf}
-                                className="mt-2.5 w-full flex items-center justify-between p-3 rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 hover:bg-rose-50 hover:border-rose-400 transition-all text-left group"
-                            >
-                                <div className="flex items-center gap-2.5">
-                                    <span className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/50 text-rose-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                                        {isImportingPdf ? (
-                                            <Loader2 className="w-5 h-5 animate-spin" />
-                                        ) : (
-                                            <FileText className="w-5 h-5" />
-                                        )}
-                                    </span>
-                                    <div>
-                                        <span className="block text-[13px] font-bold text-slate-800 dark:text-slate-100">
-                                            PDF İçe Aktar (GoodNotes)
-                                        </span>
-                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                            MEB kitabı / test aç ve üzerine yaz
-                                        </span>
-                                    </div>
-                                </div>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 bg-rose-100 dark:bg-rose-900/60 px-2 py-0.5 rounded-full">
-                                    Kitap & Test
-                                </span>
-                            </button>
+                            <div className="my-1.5 h-px bg-outline-variant/70" />
 
                             <button
+                                type="button"
+                                role="menuitem"
                                 onClick={() => {
                                     setIsNewMenuOpen(false);
                                     void createFolder();
                                 }}
-                                className="mt-2 w-full flex items-center gap-2.5 px-3.5 py-3 rounded-2xl bg-surface-container-high hover:bg-surface-container-highest text-[13.5px] font-semibold text-on-surface transition-colors"
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-surface-container-high text-[13.5px] font-semibold text-on-surface transition-colors"
                             >
-                                <FolderPlus className="w-[18px] h-[18px] text-on-surface-variant" /> Yeni Klasör
+                                <FolderPlus className="w-[18px] h-[18px] text-on-surface-variant" /> Yeni klasör
                             </button>
                             <button
+                                type="button"
+                                role="menuitem"
                                 onClick={() => {
                                     setIsNewMenuOpen(false);
                                     setIsPickerOpen(true);
                                 }}
                                 disabled={!currentFolderId}
-                                title={
-                                    currentFolderId
-                                        ? undefined
-                                        : 'Önce bir klasöre girin'
-                                }
-                                className="mt-1.5 w-full flex items-center gap-2.5 px-3.5 py-3 rounded-2xl bg-surface-container-high hover:bg-surface-container-highest disabled:opacity-40 disabled:hover:bg-surface-container-high text-[13.5px] font-semibold text-on-surface transition-colors"
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-surface-container-high disabled:opacity-45 disabled:hover:bg-transparent text-[13.5px] font-semibold text-on-surface transition-colors text-left"
                             >
-                                <MonitorPlay className="w-[18px] h-[18px] text-on-surface-variant" />{' '}
-                                Etkinlik Ekle
+                                <MonitorPlay className="w-[18px] h-[18px] text-on-surface-variant" />
+                                <span className="flex-1">Etkinlik ekle</span>
+                                {!currentFolderId && (
+                                    <span className="text-[11px] font-medium text-on-surface-variant">Önce bir klasöre girin</span>
+                                )}
                             </button>
-                            <p className="text-[11.5px] text-on-surface-variant mt-2 px-1 leading-relaxed">
-                                Klasör oluşturup derslerini içine ekleyebilirsin. Yeni defter,
-                                bulunduğun klasörde açılır. “Etkinlik Ekle” ile İçerikler
-                                sekmesindeki etkinlikleri bu klasöre bağlarsın.
+                            <p className="text-[11.5px] text-on-surface-variant px-3 pt-1.5 pb-1 leading-relaxed">
+                                Yeni öğeler bulunduğunuz klasörde oluşturulur.
                             </p>
                         </div>
                     )}
@@ -827,283 +1266,307 @@ export function NotebooksView() {
                         className="hidden"
                     />
                 </div>
-            </div>
+                </div>
+            </header>
 
-            {/* Başlık */}
-            <div className="flex items-baseline gap-2.5 mb-3.5">
-                <h1 className="text-[21px] font-bold font-headline-md text-on-surface m-0">
-                    {needle
-                        ? `"${search.trim()}" araması`
-                        : breadcrumb.length
-                        ? breadcrumb[breadcrumb.length - 1].name
-                        : 'Defterlerim'}
-                </h1>
-                <span className="text-[13px] text-on-surface-variant">
-                    {visibleFolders.length} klasör · {visibleNotebooks.length} defter
-                    {visibleActivities.length > 0 && ` · ${visibleActivities.length} etkinlik`}
-                </span>
+            {/* ── Araç çubuğu: arama · filtre · sıralama · görünüm ─── */}
+            <div className="flex flex-wrap items-center gap-2.5 mb-7">
+                <label className="flex items-center gap-2.5 h-10 bg-white border border-outline-variant rounded-full px-3.5 w-full sm:w-[260px] focus-within:border-primary/60 focus-within:ring-4 focus-within:ring-primary/10 transition-all">
+                    <Search className="w-4 h-4 text-on-surface-variant flex-shrink-0" />
+                    <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Escape') setSearch('');
+                        }}
+                        placeholder="Tüm defterlerde ara…"
+                        aria-label="Defter veya klasör ara"
+                        className="flex-1 bg-transparent border-0 p-0 shadow-none outline-none focus:outline-none focus:ring-0 text-[13.5px] text-on-surface placeholder-on-surface-variant min-w-0"
+                    />
+                    {search && (
+                        <button
+                            type="button"
+                            onClick={() => setSearch('')}
+                            aria-label="Aramayı temizle"
+                            className="w-6 h-6 -mr-1 inline-flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    )}
+                </label>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] max-w-full" role="group" aria-label="Türe göre süz">
+                    {FILTERS.map((f) => (
+                        <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFilter(f.id)}
+                            aria-pressed={filter === f.id}
+                            className={cn(
+                                'h-9 px-3.5 flex-shrink-0 rounded-full text-[13px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 border transition-colors',
+                                filter === f.id
+                                    ? 'bg-on-surface text-white border-on-surface'
+                                    : 'bg-white text-on-surface-variant border-outline-variant hover:text-on-surface hover:border-on-surface-variant/40'
+                            )}
+                        >
+                            {f.id === 'favorites' && <Star className="w-3.5 h-3.5" fill={filter === f.id ? 'currentColor' : 'none'} />}
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+
             </div>
 
             {loadError && (
-                <div className="mb-4 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-[13px] text-red-700">
+                <div className="mb-6 flex items-start gap-3 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-[13px] text-red-700" role="alert">
+                    <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
                     {loadError}
                 </div>
             )}
 
             {isLoading ? (
-                <div className="py-24 flex flex-col items-center gap-4">
-                    <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                    <p className="text-on-surface-variant font-bold uppercase tracking-widest text-[10px]">
-                        Yükleniyor…
-                    </p>
+                <div className="grid gap-x-5 gap-y-7 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]" aria-busy="true" aria-label="Yükleniyor">
+                    {Array.from({ length: 8 }, (_, i) => (
+                        <div key={i} className="animate-pulse">
+                            <div className="h-[176px] rounded-2xl bg-surface-container-high" />
+                            <div className="h-3.5 w-3/4 rounded-full bg-surface-container-high mt-3" />
+                            <div className="h-3 w-1/2 rounded-full bg-surface-container-high mt-2" />
+                        </div>
+                    ))}
                 </div>
-            ) : visibleFolders.length === 0 &&
-              visibleNotebooks.length === 0 &&
-              visibleActivities.length === 0 ? (
-                <div className="py-20 bg-white rounded-[22px] border border-outline-variant text-center px-6">
-                    <h3 className="text-base font-bold font-headline-md text-on-surface">
-                        {needle ? 'Sonuç bulunamadı' : 'Bu klasör boş'}
-                    </h3>
-                    <p className="text-[13px] text-on-surface-variant mt-1.5">
-                        {needle
-                            ? 'Farklı bir arama deneyin.'
-                            : 'Sağ üstteki “Yeni” düğmesinden defter, beyaz tahta veya klasör oluşturun.'}
-                    </p>
-                </div>
-            ) : viewMode === 'list' ? (
-                <div className="bg-white border border-outline-variant rounded-[18px]">
-                    {visibleFolders.map((f) => {
-                        const c = countsFor(f.id);
-                        return (
-                            <div
-                                key={f.id}
-                                onClick={() => {
-                                    setSearch('');
-                                    setCurrentFolderId(f.id);
-                                }}
-                                className="flex items-center gap-3.5 px-4 py-3 border-b border-outline-variant last:border-b-0 first:rounded-t-[18px] last:rounded-b-[18px] hover:bg-surface-container-low cursor-pointer transition-colors"
-                            >
-                                <Folder
-                                    className="w-9 h-9 flex-shrink-0"
-                                    style={{ color: f.color || '#3b82f6' }}
-                                    fill={f.color || '#3b82f6'}
-                                />
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-[14px] font-semibold text-on-surface truncate">{f.name}</p>
-                                    <p className="text-[12px] text-on-surface-variant">
-                                        {c.folders} klasör · {c.notebooks} defter
-                                        {c.activities > 0 && ` · ${c.activities} etkinlik`} ·{' '}
-                                        {formatDate(f.created_at)}
-                                    </p>
-                                </div>
-                                <RowMenu id={f.id}>
-                                    <MenuAction icon={<PencilLine className="w-4 h-4" />} label="Yeniden adlandır" onClick={() => renameFolder(f)} />
-                                    <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Taşı" onClick={() => setMoveTarget({ kind: 'folder', id: f.id, name: f.name })} />
-                                    <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Sil" danger onClick={() => deleteFolder(f)} />
-                                </RowMenu>
+            ) : isEmpty ? (
+                <EmptyState
+                    kind={needle ? 'search' : filter === 'favorites' ? 'favorites' : filter !== 'all' ? 'filter' : 'folder'}
+                    onClearSearch={() => setSearch('')}
+                    onShowAll={() => setFilter('all')}
+                    onCreate={(k) => void createNotebook(k)}
+                    onImportPdf={() => pdfInputRef.current?.click()}
+                    onCreateFolder={() => void createFolder()}
+                />
+            ) : viewMode === 'grid' ? (
+                <div className="space-y-9">
+                    {showFolders && (
+                        <section>
+                            <SectionTitle label="Klasörler" count={visibleFolders.length} />
+                            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(230px,1fr))]">
+                                {visibleFolders.map((f) => {
+                                    const c = countsFor(f.id);
+                                    const color = f.color || '#3b82f6';
+                                    return (
+                                        <div
+                                            key={f.id}
+                                            {...activate(() => enterFolder(f.id))}
+                                            className="group flex items-center gap-3 bg-white border border-outline-variant rounded-2xl pl-3 pr-1.5 py-2.5 cursor-pointer hover:border-on-surface-variant/30 hover:shadow-[0_6px_18px_rgba(15,23,42,0.07)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-all"
+                                        >
+                                            <span
+                                                className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+                                                style={{ backgroundColor: `${color}1a`, color }}
+                                            >
+                                                <Folder className="w-[22px] h-[22px]" fill={color} fillOpacity={0.9} />
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-[14px] font-semibold text-on-surface truncate">{f.name}</p>
+                                                <p className="text-[12px] text-on-surface-variant truncate">
+                                                    {folderCountLabel(c)}
+                                                </p>
+                                            </div>
+                                            {folderMenu(f)}
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        );
-                    })}
+                        </section>
+                    )}
 
-                    {visibleNotebooks.map((n) => (
-                        <div
-                            key={n.id}
-                            onClick={() => setOpenNotebookId(n.id)}
-                            className="flex items-center gap-3.5 px-4 py-3 border-b border-outline-variant last:border-b-0 first:rounded-t-[18px] last:rounded-b-[18px] hover:bg-surface-container-low cursor-pointer transition-colors"
-                        >
-                            <span
-                                className={cn(
-                                    'w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border',
-                                    n.pdf_id
-                                        ? 'bg-[#fff1f2] border-[#fecdd3] text-rose-600'
-                                        : n.kind === 'whiteboard'
-                                        ? 'bg-[#ecfdf5] border-[#a7f3d0] text-emerald-600'
-                                        : 'bg-[#eef2ff] border-[#c7d2fe] text-primary'
-                                )}
-                            >
-                                {n.pdf_id ? (
-                                    <FileText className="w-[18px] h-[18px]" />
-                                ) : n.kind === 'whiteboard' ? (
-                                    <Presentation className="w-[18px] h-[18px]" />
-                                ) : (
-                                    <NotebookPen className="w-[18px] h-[18px]" />
-                                )}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                                <p className="text-[14px] font-semibold text-on-surface truncate flex items-center gap-1.5">
-                                    <span>{n.title}</span>
-                                    {n.pdf_id && (
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
-                                            PDF
+                    {(filteredNotebooks.length > 0 || showNewCard) && (
+                        <section>
+                            <SectionTitle
+                                label={filter === 'favorites' ? 'Favoriler' : 'Defterler'}
+                                count={filteredNotebooks.length}
+                            />
+                            <div className="grid gap-x-5 gap-y-7 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">
+                                {showNewCard && (
+                                    <button
+                                        type="button"
+                                        onClick={() => void createNotebook('notebook')}
+                                        className="group flex flex-col text-left focus-visible:outline-none"
+                                    >
+                                        <span className="h-[176px] w-full rounded-2xl border-2 border-dashed border-outline-variant flex flex-col items-center justify-center gap-2 text-on-surface-variant group-hover:border-primary/50 group-hover:text-primary group-hover:bg-primary/[0.03] group-focus-visible:ring-2 group-focus-visible:ring-primary/40 transition-colors">
+                                            <span className="w-11 h-11 rounded-full bg-surface-container-high group-hover:bg-primary/10 flex items-center justify-center transition-colors">
+                                                <Plus className="w-5 h-5" />
+                                            </span>
+                                            <span className="text-[13px] font-semibold">Yeni defter</span>
                                         </span>
-                                    )}
-                                </p>
-                                <p className="text-[12px] text-on-surface-variant">
-                                    {n.page_count || 1} sayfa · {formatDate(n.updated_at || n.created_at)}
-                                </p>
+                                    </button>
+                                )}
+                                {filteredNotebooks.map((n) => (
+                                    <div
+                                        key={n.id}
+                                        {...activate(() => setOpenNotebookId(n.id))}
+                                        aria-label={`${n.title} defterini aç`}
+                                        className="group flex flex-col cursor-pointer rounded-2xl focus-visible:outline-none"
+                                    >
+                                        <div className="relative h-[176px] rounded-2xl bg-surface-container-high/80 flex items-center justify-center p-5 transition-colors group-hover:bg-primary/[0.06] group-focus-visible:ring-2 group-focus-visible:ring-primary/50">
+                                            <NotebookCover notebook={n} />
+                                            <FavoriteButton n={n} className="absolute top-2 right-2 bg-white/90 shadow-sm" />
+                                        </div>
+                                        <div className="flex items-start gap-1 pt-2.5 pl-1">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-[14px] font-semibold text-on-surface truncate" title={n.title}>
+                                                    {n.title}
+                                                </p>
+                                                <p className="text-[12px] text-on-surface-variant flex items-center gap-1.5 min-w-0">
+                                                    <KindDot notebook={n} />
+                                                    <span className="truncate" title={formatDate(n.updated_at || n.created_at)}>
+                                                        {relativeDate(n.updated_at || n.created_at)} · {n.page_count || 1} sf.
+                                                    </span>
+                                                </p>
+                                                {needle && (
+                                                    <p className="text-[11.5px] text-on-surface-variant/80 truncate flex items-center gap-1 mt-0.5">
+                                                        <Folder className="w-3 h-3" /> {folderPath(n.parent_id)}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="-mt-1">{notebookMenu(n)}</div>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
-                            <RowMenu id={n.id}>
-                                <MenuAction icon={<PencilLine className="w-4 h-4" />} label="Yeniden adlandır" onClick={() => renameNotebook(n)} />
-                                <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Taşı" onClick={() => setMoveTarget({ kind: 'notebook', id: n.id, name: n.title })} />
-                                <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Sil" danger onClick={() => deleteNotebook(n)} />
-                            </RowMenu>
-                        </div>
-                    ))}
+                        </section>
+                    )}
 
-                    {visibleActivities.map((a) => (
-                        <div
-                            key={a.id}
-                            onClick={() => setPreviewActivityId(a.id)}
-                            className="flex items-center gap-3.5 px-4 py-3 border-b border-outline-variant last:border-b-0 first:rounded-t-[18px] last:rounded-b-[18px] hover:bg-surface-container-low cursor-pointer transition-colors"
-                        >
-                            <span className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border bg-[#fff7ed] border-[#fed7aa] text-orange-500">
-                                <MonitorPlay className="w-[18px] h-[18px]" />
-                            </span>
-                            <div className="min-w-0 flex-1">
-                                <p className="text-[14px] font-semibold text-on-surface truncate">{a.title}</p>
-                                <p className="text-[12px] text-on-surface-variant truncate">
-                                    Etkinlik
-                                    {a.subject ? ` · ${a.subject}` : ''}
-                                    {a.grade_level ? ` · ${formatGradeLevel(a.grade_level)}` : ''}
-                                    {a.category ? ` · ${a.category}` : ''}
-                                    {activityFolderIds(a).length > 1 &&
-                                        ` · ${activityFolderIds(a).length} klasörde`}
-                                </p>
+                    {showActivities && (
+                        <section>
+                            <SectionTitle label="Etkinlikler" count={visibleActivities.length} />
+                            <div className="grid gap-x-5 gap-y-7 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
+                                {visibleActivities.map((a) => (
+                                    <div
+                                        key={a.id}
+                                        {...activate(() => setPreviewActivityId(a.id))}
+                                        className="group flex flex-col cursor-pointer rounded-2xl focus-visible:outline-none"
+                                    >
+                                        <div
+                                            className="h-[140px] rounded-2xl flex items-center justify-center overflow-hidden bg-orange-50 bg-cover bg-center ring-1 ring-inset ring-black/5 group-hover:shadow-[0_8px_22px_rgba(15,23,42,0.12)] group-focus-visible:ring-2 group-focus-visible:ring-primary/50 transition-shadow"
+                                            style={a.image_url ? { backgroundImage: `url(${a.image_url})` } : undefined}
+                                        >
+                                            {!a.image_url && <MonitorPlay className="w-8 h-8 text-orange-500" />}
+                                        </div>
+                                        <div className="flex items-start gap-1 pt-2.5 pl-1">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-[14px] font-semibold text-on-surface truncate">{a.title}</p>
+                                                <p className="text-[12px] text-on-surface-variant truncate">{activityMeta(a)}</p>
+                                            </div>
+                                            <div className="-mt-1">{activityMenu(a)}</div>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
-                            <RowMenu id={a.id}>
-                                <MenuAction icon={<Eye className="w-4 h-4" />} label="Aç / önizle" onClick={() => setPreviewActivityId(a.id)} />
-                                <MenuAction icon={<Link2 className="w-4 h-4" />} label="Öğrenci linkini kopyala" onClick={() => handleCopyActivityLink(a)} />
-                                <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Klasörlerini düzenle" onClick={() => setFolderEditActivityId(a.id)} />
-                                <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Klasörden çıkar" danger onClick={() => removeActivityFromFolder(a)} />
-                            </RowMenu>
-                        </div>
-                    ))}
+                        </section>
+                    )}
                 </div>
             ) : (
-                <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
-                    {visibleFolders.map((f) => {
-                        const c = countsFor(f.id);
-                        return (
-                            <div
-                                key={f.id}
-                                onClick={() => {
-                                    setSearch('');
-                                    setCurrentFolderId(f.id);
-                                }}
-                                className="bg-white border border-outline-variant rounded-[18px] p-4 cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)] transition-all"
-                            >
-                                <div className="flex items-start justify-between">
-                                    <Folder
-                                        className="w-10 h-10"
-                                        style={{ color: f.color || '#3b82f6' }}
-                                        fill={f.color || '#3b82f6'}
-                                    />
-                                    <RowMenu id={f.id}>
-                                        <MenuAction icon={<PencilLine className="w-4 h-4" />} label="Yeniden adlandır" onClick={() => renameFolder(f)} />
-                                        <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Taşı" onClick={() => setMoveTarget({ kind: 'folder', id: f.id, name: f.name })} />
-                                        <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Sil" danger onClick={() => deleteFolder(f)} />
-                                    </RowMenu>
+                <div className="bg-white border border-outline-variant rounded-[20px] overflow-visible">
+                    <div className="hidden md:grid grid-cols-[minmax(0,1fr)_130px_90px_150px_84px] items-center gap-4 px-4 h-10 border-b border-outline-variant text-[11.5px] font-bold uppercase tracking-[0.06em] text-on-surface-variant">
+                        <span className="pl-[52px]">Ad</span>
+                        <span>Tür</span>
+                        <span>Sayfa</span>
+                        <span>Son değişiklik</span>
+                        <span />
+                    </div>
+                    {showFolders &&
+                        visibleFolders.map((f) => {
+                            const color = f.color || '#3b82f6';
+                            return (
+                                <div
+                                    key={f.id}
+                                    {...activate(() => enterFolder(f.id))}
+                                    className={cn(LIST_ROW, 'group')}
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span
+                                            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                                            style={{ backgroundColor: `${color}1a`, color }}
+                                        >
+                                            <Folder className="w-5 h-5" fill={color} fillOpacity={0.9} />
+                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="text-[14px] font-semibold text-on-surface truncate">{f.name}</p>
+                                            <p className="text-[12px] text-on-surface-variant truncate md:hidden">
+                                                {folderCountLabel(countsFor(f.id))}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="hidden md:block text-[13px] text-on-surface-variant">Klasör</span>
+                                    <span className="hidden md:block text-[13px] text-on-surface-variant truncate">
+                                        {folderCountLabel(countsFor(f.id), true)}
+                                    </span>
+                                    <span className="hidden md:block text-[13px] text-on-surface-variant" title={formatDate(f.created_at)}>
+                                        {relativeDate(f.created_at)}
+                                    </span>
+                                    <div className="flex justify-end">{folderMenu(f)}</div>
                                 </div>
-                                <p className="mt-2.5 text-[14px] font-semibold text-on-surface truncate">{f.name}</p>
-                                <p className="text-[12px] text-on-surface-variant">
-                                    {c.folders} klasör · {c.notebooks} defter
-                                    {c.activities > 0 && ` · ${c.activities} etkinlik`}
-                                </p>
-                            </div>
-                        );
-                    })}
-
-                    {visibleNotebooks.map((n) => (
+                            );
+                        })}
+                    {filteredNotebooks.map((n) => (
                         <div
                             key={n.id}
-                            onClick={() => setOpenNotebookId(n.id)}
-                            className="bg-white border border-outline-variant rounded-[18px] cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)] transition-all"
+                            {...activate(() => setOpenNotebookId(n.id))}
+                            className={cn(LIST_ROW, 'group')}
                         >
-                            <div
-                                className={cn(
-                                    'h-[104px] flex items-center justify-center rounded-t-[17px] overflow-hidden',
-                                    n.pdf_id
-                                        ? 'bg-[#fff1f2]'
-                                        : n.kind === 'whiteboard'
-                                        ? 'bg-[#ecfdf5]'
-                                        : 'bg-[#eef2ff]'
-                                )}
-                                style={
-                                    n.pdf_id
-                                        ? undefined
-                                        : n.kind === 'whiteboard'
-                                        ? undefined
-                                        : {
-                                              backgroundImage:
-                                                  'linear-gradient(rgba(99,102,241,0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,0.16) 1px, transparent 1px)',
-                                              backgroundSize: '14px 14px',
-                                          }
-                                }
-                            >
-                                {n.pdf_id ? (
-                                    <FileText className="w-8 h-8 text-rose-600" />
-                                ) : n.kind === 'whiteboard' ? (
-                                    <Presentation className="w-8 h-8 text-emerald-600" />
-                                ) : (
-                                    <NotebookPen className="w-8 h-8 text-primary" />
-                                )}
-                            </div>
-                            <div className="flex items-start gap-1 p-3">
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-[13.5px] font-semibold text-on-surface truncate flex items-center gap-1.5">
-                                        <span>{n.title}</span>
-                                        {n.pdf_id && (
-                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
-                                                PDF
-                                            </span>
-                                        )}
+                            <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-10 h-10 rounded-xl bg-surface-container-high flex items-center justify-center flex-shrink-0 p-1.5">
+                                    <NotebookCover notebook={n} small />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-[14px] font-semibold text-on-surface truncate">{n.title}</p>
+                                    <p className="text-[12px] text-on-surface-variant truncate md:hidden">
+                                        {kindLabel(n)} · {n.page_count || 1} sf. · {relativeDate(n.updated_at || n.created_at)}
                                     </p>
-                                    <p className="text-[11.5px] text-on-surface-variant">
-                                        {n.page_count || 1} sayfa · {formatDate(n.updated_at || n.created_at)}
-                                    </p>
+                                    {needle && (
+                                        <p className="text-[11.5px] text-on-surface-variant/80 truncate hidden md:flex items-center gap-1">
+                                            <Folder className="w-3 h-3" /> {folderPath(n.parent_id)}
+                                        </p>
+                                    )}
                                 </div>
-                                <RowMenu id={n.id}>
-                                    <MenuAction icon={<PencilLine className="w-4 h-4" />} label="Yeniden adlandır" onClick={() => renameNotebook(n)} />
-                                    <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Taşı" onClick={() => setMoveTarget({ kind: 'notebook', id: n.id, name: n.title })} />
-                                    <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Sil" danger onClick={() => deleteNotebook(n)} />
-                                </RowMenu>
+                            </div>
+                            <span className="hidden md:flex items-center gap-1.5 text-[13px] text-on-surface-variant">
+                                <KindDot notebook={n} /> {kindLabel(n)}
+                            </span>
+                            <span className="hidden md:block text-[13px] text-on-surface-variant">{n.page_count || 1}</span>
+                            <span className="hidden md:block text-[13px] text-on-surface-variant" title={formatDate(n.updated_at || n.created_at)}>
+                                {relativeDate(n.updated_at || n.created_at)}
+                            </span>
+                            <div className="flex items-center justify-end">
+                                <FavoriteButton n={n} />
+                                {notebookMenu(n)}
                             </div>
                         </div>
                     ))}
-
-                    {visibleActivities.map((a) => (
-                        <div
-                            key={a.id}
-                            onClick={() => setPreviewActivityId(a.id)}
-                            className="bg-white border border-outline-variant rounded-[18px] cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(15,23,42,0.08)] transition-all"
-                        >
+                    {showActivities &&
+                        visibleActivities.map((a) => (
                             <div
-                                className="h-[104px] flex items-center justify-center rounded-t-[17px] overflow-hidden bg-[#fff7ed] bg-cover bg-center"
-                                style={
-                                    a.image_url ? { backgroundImage: `url(${a.image_url})` } : undefined
-                                }
+                                key={a.id}
+                                {...activate(() => setPreviewActivityId(a.id))}
+                                className={cn(LIST_ROW, 'group')}
                             >
-                                {!a.image_url && <MonitorPlay className="w-8 h-8 text-orange-500" />}
-                            </div>
-                            <div className="flex items-start gap-1 p-3">
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-[13.5px] font-semibold text-on-surface truncate">{a.title}</p>
-                                    <p className="text-[11.5px] text-on-surface-variant truncate">
-                                        Etkinlik{a.subject ? ` · ${a.subject}` : ''}
-                                        {a.grade_level ? ` · ${formatGradeLevel(a.grade_level)}` : ''}
-                                        {activityFolderIds(a).length > 1 &&
-                                            ` · ${activityFolderIds(a).length} klasörde`}
-                                    </p>
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span
+                                        className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-orange-50 text-orange-500 bg-cover bg-center"
+                                        style={a.image_url ? { backgroundImage: `url(${a.image_url})` } : undefined}
+                                    >
+                                        {!a.image_url && <MonitorPlay className="w-[18px] h-[18px]" />}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-[14px] font-semibold text-on-surface truncate">{a.title}</p>
+                                        <p className="text-[12px] text-on-surface-variant truncate">{activityMeta(a)}</p>
+                                    </div>
                                 </div>
-                                <RowMenu id={a.id}>
-                                    <MenuAction icon={<Eye className="w-4 h-4" />} label="Aç / önizle" onClick={() => setPreviewActivityId(a.id)} />
-                                    <MenuAction icon={<Link2 className="w-4 h-4" />} label="Öğrenci linkini kopyala" onClick={() => handleCopyActivityLink(a)} />
-                                    <MenuAction icon={<FolderInput className="w-4 h-4" />} label="Klasörlerini düzenle" onClick={() => setFolderEditActivityId(a.id)} />
-                                    <MenuAction icon={<Trash2 className="w-4 h-4" />} label="Klasörden çıkar" danger onClick={() => removeActivityFromFolder(a)} />
-                                </RowMenu>
+                                <span className="hidden md:block text-[13px] text-on-surface-variant">Etkinlik</span>
+                                <span className="hidden md:block text-[13px] text-on-surface-variant">—</span>
+                                <span className="hidden md:block text-[13px] text-on-surface-variant">—</span>
+                                <div className="flex justify-end">{activityMenu(a)}</div>
                             </div>
-                        </div>
-                    ))}
+                        ))}
                 </div>
             )}
 

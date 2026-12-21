@@ -49,3 +49,25 @@
  .notebook-editor .nb-thumb-tools button{width:40px;height:36px;border-radius:8px}
  .notebook-editor .nb-thumb-tools svg{width:16px;height:16px}
 }
+
+/* Kayıt durumu: sakin hâlde yalnız nokta; kaydederken, hata ve kayıt anında kısa metin görünür. */
+.notebook-editor .nb-save-state:not(.is-idle) small{display:inline;font-size:11px;font-weight:600}
+.notebook-editor .nb-save-state.is-saving small{color:#64748b}
+.notebook-editor .nb-save-state.is-saved small{color:#2f8a63}
+.notebook-editor .nb-save-state.is-error small{color:#b42335}
+.nb-add-page{color:#2873d7}
+/* Odak modu "Diğer defter işlemleri" menüsünde de var; dar şeritte araç çubuğuna yer açılır. */
+@media(max-width:1279px){.notebook-editor .nb-document-actions>.nb-focus-toggle{display:none}}
+/* Dikey tablet: araç çubuğu kaymadan sığsın. Sayfa okları yerine sayfa
+   numarası/kaydırma, el aracı yerine parmakla kaydırma, iki hızlı renk yerine
+   renk paleti kullanılır. */
+@media(max-width:900px){
+  .notebook-editor .nb-inline-pages .nb-icon:not(.nb-add-page){display:none}
+  .notebook-editor .gn-notebook-main .gn-icon{width:36px}
+  .notebook-editor .gn-notebook-main [aria-label="Sayfayı taşı"]{display:none}
+  .notebook-editor .gn-quick-colors>:nth-child(n+3){display:none}
+}
+@media(max-width:900px){
+  .notebook-editor .nb-document-identity>.nb-title{display:none}
+  .notebook-editor .nb-document-identity{flex-basis:auto}
+}

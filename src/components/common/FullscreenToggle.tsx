@@ -12,9 +12,11 @@ interface FullscreenToggleProps {
     /** Açık zeminli üst başlık için 'light', koyu başlıklar için 'dark'. */
     variant?: 'light' | 'dark';
     className?: string;
+    /** Simgenin yanında metin de gösterilsin (menü içinde). */
+    showLabel?: boolean;
 }
 
-export function FullscreenToggle({ target, variant = 'light', className }: FullscreenToggleProps) {
+export function FullscreenToggle({ target, variant = 'light', className, showLabel = false }: FullscreenToggleProps) {
     const { isFullscreen, isSupported, toggle } = useFullscreen(target);
 
     if (!isSupported) return null;
@@ -31,6 +33,7 @@ export function FullscreenToggle({ target, variant = 'light', className }: Fulls
             title={`${label} (F11)`}
             className={cn(
                 'flex-shrink-0 p-2 rounded-xl border transition-all active:scale-95',
+                showLabel && 'inline-flex items-center gap-1.5 px-2.5',
                 variant === 'light'
                     ? isFullscreen
                         ? 'bg-primary/10 text-primary border-primary/30'
@@ -42,6 +45,7 @@ export function FullscreenToggle({ target, variant = 'light', className }: Fulls
             )}
         >
             <Icon className="w-4 h-4" />
+            {showLabel && <span className="text-[12.5px] font-semibold">{label}</span>}
         </button>
     );
 }

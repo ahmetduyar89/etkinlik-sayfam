@@ -100,6 +100,27 @@ async function readChunks(notebookId: string, from: number, to: number): Promise
  * "boş defter" gibi açmak, sonraki otomatik kayıtta gerçek veriyi silerdi.
  */
 export async function loadNotebookPages(notebookId: string): Promise<LoadedContent> {
+    // Ana doküman ve parçalar ayrı okunur; arada başka bir cihaz kaydederse
+    // eski ve yeni parçalar birleşebilir. Okuma bitince sürüm yeniden
+    // denetlenir, değişmişse (ya da içerik çözülemezse) baştan okunur.
+    const ATTEMPTS = 3;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        if (attempt > 0) await new Promise((r) => window.setTimeout(r, 400 * attempt));
+        try {
+            const content = await readNotebookOnce(notebookId);
+            if (content.isEmpty) return content;
+            const after = await fetchDocById<NotebookContent>(COLLECTION, notebookId);
+            if ((after?.rev ?? 0) === content.rev) return content;
+            lastError = new Error('Defter okunurken başka bir cihazda değişti.');
+        } catch (e) {
+            lastError = e;
+        }
+    }
+    throw lastError instanceof Error ? lastError : new Error('Defter içeriği okunamadı.');
+}
+
+async function readNotebookOnce(notebookId: string): Promise<LoadedContent> {
     const main = await fetchDocById<NotebookContent>(COLLECTION, notebookId);
     const rev = main?.rev ?? 0;
     const chunkCount = Math.max(0, Math.min(MAX_CHUNKS, main?.chunk_count ?? 0));
@@ -195,12 +216,19 @@ export async function saveNotebookPages(
                 },
             },
         ];
+        // Değişmeyen parçayı atlamak yalnızca sunucudaki parçaların bizim son
+        // yazdıklarımız olduğu kesinse güvenlidir. Zorla kayıtta ya da sunucu
+        // başka bir sürümdeyse oradaki parçalar başka bir cihazındır;
+        // atlanırsa iki sürümün parçaları yan yana kalır ve JSON bozulur.
+        const canSkipUnchanged = !force && serverRev === baseRev;
         parts.forEach((chunk, i) => {
-            if (chunk === previous[i]) return;
+            if (canSkipUnchanged && chunk === previous[i]) return;
             writes.push({ collection: COLLECTION, id: chunkId(notebookId, i), data: { chunk } });
         });
-        // Defter küçüldüyse eski parçalar arkada kalmasın.
-        for (let i = parts.length; i < previous.length; i++) {
+        // Defter küçüldüyse eski parçalar arkada kalmasın. Sunucudaki parça
+        // sayısı bizimkinden fazla olabilir (başka cihaz büyüttüyse).
+        const serverChunks = Math.max(0, Math.min(MAX_CHUNKS, Number(current?.chunk_count) || 0));
+        for (let i = parts.length; i < Math.max(previous.length, serverChunks); i++) {
             writes.push({ collection: COLLECTION, id: chunkId(notebookId, i) });
         }
         return writes;

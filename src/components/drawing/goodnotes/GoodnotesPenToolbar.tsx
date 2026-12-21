@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PenTool, Highlighter, Eraser, Lasso, Hand, Type, Shapes, Undo, Redo, BookOpen, FlaskConical, ChevronDown, SlidersHorizontal, ImagePlus, Camera, Minus, Plus, Scan, X, Grid2X2, Ruler, Circle, Square, Triangle, Diamond, ArrowUpRight, Paintbrush, Pencil, Check, Sticker, MoreHorizontal, Sparkles } from 'lucide-react';
+import { PenTool, Highlighter, Eraser, Lasso, Hand, Type, Shapes, Undo, Redo, BookOpen, FlaskConical, ChevronDown, SlidersHorizontal, ImagePlus, Camera, Minus, Plus, Scan, X, Grid2X2, Ruler, Circle, Square, Triangle, Diamond, ArrowUpRight, Paintbrush, Pencil, Check, Sticker, MoreHorizontal, Sparkles, PlusCircle } from 'lucide-react';
 import type { DrawConfig, DrawingTool, PaperStyle } from '../../../types';
 import type { DrawingToolbarProps } from './toolbarTypes';
 import { ObjectLibraryPanel } from '../ObjectLibraryPanel';
@@ -212,7 +212,7 @@ export function GoodnotesPenToolbar(props: DrawingToolbarProps) {
             <span className="gn-main-divider"/>
             {button('Geri al', Undo, () => props.onCommand('UNDO_DRAWING'), false, props.canUndo === false)}
             {!props.dockSide && button('İleri al', Redo, () => props.onCommand('REDO_DRAWING'), false, props.canRedo === false)}
-            {button('Diğer çizim araçları', MoreHorizontal, () => toggle('more'), panel === 'more')}
+            {button('Ekle: öğe, görsel, şekil ve diğer araçlar', PlusCircle, () => toggle('more'), panel === 'more')}
         </div> : <>
         <div className="gn-main" role="toolbar" aria-label="Ana çizim araçları">
             {button('Kement (L)', Lasso, () => config.tool === 'lasso' ? toggle('lasso') : select('lasso'), config.tool === 'lasso')}

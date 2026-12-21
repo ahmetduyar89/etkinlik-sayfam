@@ -874,7 +874,16 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
                 }
             });
 
-            const unsubStroke = nativeInkBridge.onStrokeCompleted((stroke) => {
+            const unsubStroke = nativeInkBridge.onStrokeCompleted((native) => {
+                // Yerel çizgi, web'de çizilmiş bir kalem çizgisiyle aynı biçime getirilir.
+                // Yerel noktalar genel dünya koordinatındadır; alt alta PDF
+                // sayfalarında etkin sayfanın kayması `toWorld` gibi çıkarılır.
+                const offsetY = activePageOffsetY();
+                const stroke: Stroke = {
+                    ...native,
+                    points: offsetY ? native.points.map((pt) => ({ ...pt, y: pt.y - offsetY })) : native.points,
+                    inkVersion: native.tool === 'pencil' && isGoodnotesPen(native.penType ?? 'ballpoint') ? 5 : 2,
+                };
                 pushHistory();
                 strokesRef.current.push(stroke);
                 commitStrokes();
@@ -895,6 +904,30 @@ export const DrawingCanvas = React.forwardRef<DrawingCanvasHandle, DrawingCanvas
         React.useEffect(() => {
             nativeInkBridge.setViewport(view, pageBox);
         }, [view, pageBox]);
+
+        // Yerel kalem katmanı (iOS uygulaması) yalnızca tuvalin alanını kaplasın.
+        React.useEffect(() => {
+            if (!nativeInkBridge.isNativeAvailable()) return;
+            const canvas = canvasRef.current;
+            if (!canvas) return;
+            const report = () => {
+                const r = canvas.getBoundingClientRect();
+                nativeInkBridge.setCanvasRect({
+                    x: r.left + window.scrollX,
+                    y: r.top + window.scrollY,
+                    width: r.width,
+                    height: r.height,
+                });
+            };
+            report();
+            const obs = new ResizeObserver(report);
+            obs.observe(canvas);
+            window.addEventListener('resize', report);
+            return () => {
+                obs.disconnect();
+                window.removeEventListener('resize', report);
+            };
+        }, []);
 
         /** Sayfada canlı (animasyonlu) simülasyon var mı. */
         const hasAnimated = React.useMemo(
