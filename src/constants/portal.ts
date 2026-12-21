@@ -16,7 +16,7 @@
 //       Defterlerim → 'notebooks'). Kabuk gerisini halleder.
 // ─────────────────────────────────────────────────────────────────────
 import type { LucideIcon } from 'lucide-react';
-import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, School, Send, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
+import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Lightbulb, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, School, Send, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
 import type { MainView } from '../types';
 
 export type ModuleKind = 'internal' | 'static' | 'folder';
@@ -494,6 +494,23 @@ export const PORTAL_MODULES: PortalModule[] = [
         },
         kind: 'static',
         href: '/batar-yuzer/',
+        status: 'ready',
+        level: 'ilkokul',
+    },
+    {
+        id: 'elektrik-devresi',
+        title: 'Basit Elektrik Devresi',
+        description:
+            'Pil, ampul, anahtar, zil ve motorla devre kurup görevleri tamamlama; iletken ve yalıtkan maddeleri test etme; elektriği güvenli kullanma kartları.',
+        meta: 'Devre Kur · İletken mi? · Güvenli Elektrik',
+        icon: Lightbulb,
+        accent: {
+            icon: 'from-amber-500 to-orange-500',
+            strip: 'from-yellow-300 via-amber-300 to-orange-300',
+            glow: 'rgba(234, 88, 12, 0.28)',
+        },
+        kind: 'static',
+        href: '/elektrik-devresi/',
         status: 'ready',
         level: 'ilkokul',
     },
