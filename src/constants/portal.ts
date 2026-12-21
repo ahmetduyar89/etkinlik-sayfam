@@ -16,7 +16,7 @@
 //       Defterlerim → 'notebooks'). Kabuk gerisini halleder.
 // ─────────────────────────────────────────────────────────────────────
 import type { LucideIcon } from 'lucide-react';
-import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Lightbulb, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, School, Send, Shapes, Swords, TrafficCone, TrainFront } from 'lucide-react';
+import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Lightbulb, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, School, Send, Shapes, Sprout, Swords, TrafficCone, TrainFront } from 'lucide-react';
 import type { MainView } from '../types';
 
 export type ModuleKind = 'internal' | 'static' | 'folder';
@@ -511,6 +511,23 @@ export const PORTAL_MODULES: PortalModule[] = [
         },
         kind: 'static',
         href: '/elektrik-devresi/',
+        status: 'ready',
+        level: 'ilkokul',
+    },
+    {
+        id: 'tohumdan-bitkiye',
+        title: 'Tohumdan Bitkiye',
+        description:
+            'Sanal saksıda fasulye yetiştirme, su-ışık-sıcaklık için 3 saksılı adil test deneyi, bitkinin kısımları ve sofradaki bitkiler, gerçek fasulye günlüğü.',
+        meta: 'Sanal Saksı · 3 Saksı Deneyi · Kısımlar · Günlük',
+        icon: Sprout,
+        accent: {
+            icon: 'from-green-500 to-lime-400',
+            strip: 'from-green-300 via-lime-300 to-yellow-200',
+            glow: 'rgba(22, 163, 74, 0.28)',
+        },
+        kind: 'static',
+        href: '/tohumdan-bitkiye/',
         status: 'ready',
         level: 'ilkokul',
     },

@@ -1,7 +1,8 @@
 /* İlkokul modüllerinin ortak görünümü — aydınlık, iri dokunma hedefli, okunaklı.
    Kullanan modüller: zaman-makinesi, kesir-atolyesi, trafik-parki, duygu-bahcesi,
    harf-treni, minik-ressam, ingilizce-kasaba, mahallem-haritam, simetri-tamamla,
-   batar-yuzer, elektrik-devresi. */
+   batar-yuzer, elektrik-devresi,
+   tohumdan-bitkiye. */
 @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap');
 
 :root {

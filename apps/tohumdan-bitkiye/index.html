@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tohumdan Bitkiye | Atölye</title>
+<meta name="description" content="Sanal saksıda fasulye yetiştir, su-ışık-sıcaklık deneyleri yap, bitkinin kısımlarını öğren ve gerçek fasulye günlüğünü tut.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌱</text></svg>">
+<link rel="stylesheet" href="/shared/ilkokul.css">
+<style>
+  :root { --ik-accent: #16a34a; --ik-accent-2: #a3e635; --ik-bg: #f4fbf2; }
+
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { border: 2px solid var(--ik-line); background: #fff; border-radius: 14px; padding: 8px 12px; font-weight: 800; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .seg button.on { background: var(--ik-accent); border-color: var(--ik-accent); color: #fff; }
+  .seg button:disabled { opacity: .45; }
+
+  /* ── Sanal saksı ── */
+  .pot-view { border-radius: 22px; overflow: hidden; border: 2px solid var(--ik-line); background: #fff; position: relative; }
+  .pot-view svg { display: block; width: 100%; height: auto; }
+  .daybadge { position: absolute; left: 12px; top: 12px; background: rgba(255,255,255,.92); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-family: 'Baloo 2'; font-size: 20px; box-shadow: 0 4px 12px -6px rgba(0,0,0,.3); }
+  .stagebadge { position: absolute; right: 12px; top: 12px; background: rgba(255,255,255,.92); border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 14px; }
+  .meter { margin-top: 4px; }
+  .meter .bar { height: 16px; border-radius: 999px; background: #eef2ea; overflow: hidden; position: relative; }
+  .meter .bar i { display: block; height: 100%; border-radius: 999px; transition: width .4s, background .4s; }
+  .meter .zones { display: flex; justify-content: space-between; font-size: 11px; color: var(--ik-soft); font-weight: 800; margin-top: 2px; }
+  .meter-row { display: grid; grid-template-columns: 110px 1fr 48px; gap: 10px; align-items: center; font-weight: 800; font-size: 14px; margin-bottom: 8px; }
+  .meter-row .v { text-align: right; color: var(--ik-soft); font-size: 13px; }
+  .msgs { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow: auto; }
+  .msg { background: #f7faf5; border-radius: 12px; padding: 7px 10px; font-size: 14px; }
+  .msg b { color: var(--ik-accent); }
+  .msg.warn { background: #fff7ed; }
+  .msg.bad { background: var(--ik-bad-bg); }
+  .chart { width: 100%; height: 120px; display: block; }
+  .ctrl-label { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ik-soft); margin: 12px 0 6px; }
+
+  /* ── Deney ── */
+  .pots3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .pots3.two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 720px; margin: 0 auto; }
+  @media (max-width: 640px) { .pots3, .pots3.two { grid-template-columns: minmax(0, 1fr); } }
+  .pcard { border: 2px solid var(--ik-line); border-radius: 20px; background: #fff; overflow: hidden; }
+  .pcard .ph { padding: 10px 12px; display: flex; gap: 8px; align-items: center; }
+  .pcard .ph .l { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-family: 'Baloo 2'; font-weight: 800; font-size: 20px; flex-shrink: 0; }
+  .pcard .ph small { display: block; color: var(--ik-soft); font-size: 12.5px; font-weight: 700; }
+  .pcard svg { display: block; width: 100%; height: auto; }
+  .pcard .pf { padding: 8px 12px 12px; font-size: 13.5px; font-weight: 700; color: var(--ik-soft); min-height: 44px; }
+  .hyp { display: flex; gap: 10px; flex-wrap: wrap; }
+  .hyp .ik-choice { min-width: 110px; flex: 1; }
+  .hyp .ik-choice.sel { border-color: var(--ik-accent); background: #ecfdf3; }
+
+  /* ── Kısımlar ── */
+  .label-stage { position: relative; max-width: 460px; margin: 0 auto; }
+  .label-stage svg { display: block; width: 100%; height: auto; }
+  .dot { position: absolute; width: 118px; height: 40px; margin: -20px 0 0 -59px; border-radius: 12px; border: 3px dashed #86efac; background: rgba(255,255,255,.85); display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #15803d; }
+  .dot.filled { border-style: solid; border-color: var(--ik-ok); background: var(--ik-ok-bg); }
+  .dot.bad { border-color: var(--ik-bad); background: var(--ik-bad-bg); animation: ik-shake .35s; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; min-height: 48px; }
+  .chip { border: 2px solid #86efac; background: #fff; border-radius: 12px; padding: 8px 14px; font-weight: 800; box-shadow: 0 3px 0 #bbf7d0; }
+  .chip.sel { background: #dcfce7; border-color: var(--ik-accent); }
+  .facts { display: grid; gap: 6px; margin-top: 12px; }
+  .facts div { background: #f7faf5; border-radius: 12px; padding: 7px 10px; font-size: 14px; }
+  .buckets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 640px) { .buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .bucket { border: 3px dashed var(--ik-line); border-radius: 18px; padding: 10px; min-height: 96px; background: #fff; }
+  .bucket h4 { margin: 0 0 6px; font-family: 'Baloo 2'; font-size: 18px; display: flex; gap: 6px; align-items: center; }
+  .bucket .in { display: flex; flex-wrap: wrap; gap: 4px; font-size: 26px; }
+  .bucket.ik-hover, .bucket.target { border-color: var(--ik-accent); background: #f0fdf4; }
+  .foods { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; min-height: 64px; }
+  .food { border: 2px solid var(--ik-line); background: #fff; border-radius: 16px; padding: 6px 10px; display: flex; flex-direction: column; align-items: center; font-weight: 800; font-size: 12.5px; box-shadow: 0 3px 0 var(--ik-line); }
+  .food .e { font-size: 32px; line-height: 1.15; }
+  .food.sel { border-color: var(--ik-accent); background: #ecfdf3; }
+  .why { background: #fefce8; border: 2px solid #fde68a; border-radius: 16px; padding: 10px 14px; margin-top: 12px; display: none; }
+  .why.show { display: block; animation: ik-in .35s ease; }
+
+  /* ── Günlük ── */
+  .steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+  .days { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .daycard { border: 2px solid var(--ik-line); border-radius: 18px; background: #fff; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .daycard.has { border-color: #86efac; }
+  .daycard h4 { margin: 0; font-family: 'Baloo 2'; font-size: 19px; display: flex; justify-content: space-between; align-items: center; }
+  .daycard input[type=number] { width: 80px; border: 2px solid var(--ik-line); border-radius: 10px; padding: 6px 8px; font-weight: 800; }
+  .daycard textarea { width: 100%; border: 2px solid var(--ik-line); border-radius: 10px; padding: 6px 8px; min-height: 54px; resize: vertical; font: inherit; font-size: 14px; }
+  .daycard .checks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .daycard .checks label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; background: #f7faf5; border-radius: 999px; padding: 3px 9px; }
+  .daycard .photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; display: none; }
+  .daycard .photo.on { display: block; }
+  .daycard .pbtn { font-size: 13px; font-weight: 800; color: var(--ik-accent); cursor: pointer; }
+  .daycard .pbtn input { display: none; }
+
+  #print-sheet { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 12mm; }
+    body { background: #fff !important; }
+    body > *:not(#print-sheet) { display: none !important; }
+    #print-sheet { display: block; color: #000; font-family: 'Nunito', sans-serif; }
+    #print-sheet h1 { font-family: 'Baloo 2', sans-serif; font-size: 24pt; color: #15803d; text-align: center; margin: 0 0 2mm; }
+    #print-sheet p { text-align: center; margin: 0 0 5mm; }
+    #print-sheet table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+    #print-sheet th, #print-sheet td { border: 1.5px solid #64748b; padding: 2mm; vertical-align: top; }
+    #print-sheet th { background: #dcfce7; }
+    #print-sheet td.tall { height: 13mm; }
+  }
+</style>
+</head>
+<body>
+<header class="ik-top">
+  <div class="ik-brand">
+    <div class="ik-logo">🌱</div>
+    <div><h1>Tohumdan Bitkiye</h1><p>Bir fasulyenin yolculuğu</p></div>
+  </div>
+  <nav class="ik-tabs" role="tablist">
+    <button class="ik-tab" data-tab="saksi"><span class="e">🪴</span>Sanal Saksı</button>
+    <button class="ik-tab" data-tab="deney"><span class="e">🔬</span>3 Saksı Deneyi</button>
+    <button class="ik-tab" data-tab="kisim"><span class="e">🌿</span>Bitkinin Kısımları</button>
+    <button class="ik-tab" data-tab="gunluk"><span class="e">📔</span>Fasulye Günlüğüm</button>
+  </nav>
+  <span class="ik-stars">⭐ <span id="ik-stars">0</span></span>
+</header>
+
+<main class="ik-main">
+  <!-- ═════════ SANAL SAKSI ═════════ -->
+  <section class="ik-panel" data-panel="saksi">
+    <div class="ik-head"><div><h2>Sanal Saksı</h2><p>Bir fasulye tohumu ektin. Onu <b>sula</b>, ışığını ve sıcaklığını seç, günleri ilerlet. Toprağın altında neler olduğunu da görebilirsin!</p></div></div>
+    <div class="ik-grid two">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="pot-view"><svg id="pot" viewBox="0 0 300 360" role="img" aria-label="Saksıdaki fasulye"></svg><span class="daybadge" id="daybadge"></span><span class="stagebadge" id="stagebadge"></span></div>
+        <div class="ik-card" style="padding:14px">
+          <div class="ik-label" style="margin-bottom:6px">Boy (cm) · gün gün</div>
+          <svg class="chart" id="chart" viewBox="0 0 400 120" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="ik-card">
+          <div class="meter-row"><span>💧 Toprak nemi</span><div class="meter"><div class="bar"><i id="m-water"></i></div><div class="zones"><span>kuru</span><span>tam kıvamında</span><span>çamur</span></div></div><span class="v" id="v-water"></span></div>
+          <div class="meter-row"><span>💚 Sağlık</span><div class="meter"><div class="bar"><i id="m-health"></i></div></div><span class="v" id="v-health"></span></div>
+          <div class="meter-row"><span>📏 Boy</span><div></div><span class="v" id="v-height" style="font-size:16px;color:var(--ik-ink)"></span></div>
+          <div class="ctrl-label">Işık</div>
+          <div class="seg" id="light"><button data-v="gunes">☀️ Güneşli pencere</button><button data-v="golge">⛅ Gölge</button><button data-v="karanlik">🌑 Karanlık dolap</button></div>
+          <div class="ctrl-label">Sıcaklık</div>
+          <div class="seg" id="temp"><button data-v="ilik">🌡️ Ilık oda</button><button data-v="soguk">❄️ Soğuk balkon</button></div>
+          <div class="ik-row" style="margin-top:16px">
+            <button class="ik-btn blue" id="water">💧 Sula</button>
+            <button class="ik-btn" id="next">⏭️ Bir gün geçir</button>
+            <button class="ik-btn ghost" id="auto">▶️ Otomatik</button>
+          </div>
+          <div class="ik-row" style="margin-top:10px"><button class="ik-btn ghost small" id="replant">🫘 Yeni tohum ek</button></div>
+        </div>
+        <div class="ik-card">
+          <div class="ik-label" style="margin-bottom:8px">Bitki defteri</div>
+          <div class="msgs" id="msgs"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════ 3 SAKSI DENEYİ ═════════ -->
+  <section class="ik-panel" data-panel="deney">
+    <div class="ik-head"><div><h2>3 Saksı Deneyi</h2><p>Bilim insanları <b>adil test</b> yapar: yalnızca <b>bir şeyi</b> değiştirir, gerisini aynı tutar. Neyi test edeceğini seç, tahminini yap ve 14 günü izle.</p></div></div>
+    <div class="ik-card" style="margin-bottom:16px">
+      <div class="ctrl-label" style="margin-top:0">1 · Neyi test ediyoruz?</div>
+      <div class="seg" id="var"><button data-v="su" class="on">💧 Su</button><button data-v="isik">☀️ Işık</button><button data-v="sicaklik">🌡️ Sıcaklık</button></div>
+      <div class="ctrl-label">2 · Tahminin: <span id="q-text" style="text-transform:none;letter-spacing:0;font-size:14px;color:var(--ik-ink)"></span></div>
+      <div class="hyp" id="hyp"></div>
+      <div class="ik-row" style="margin-top:14px">
+        <button class="ik-btn" id="run" disabled>▶️ Deneyi başlat</button>
+        <span class="ik-chip" id="x-day">Gün 0 / 14</span>
+      </div>
+    </div>
+    <div class="pots3" id="pots3"></div>
+    <div class="why" id="x-why"></div>
+  </section>
+
+  <!-- ═════════ BİTKİNİN KISIMLARI ═════════ -->
+  <section class="ik-panel" data-panel="kisim">
+    <div class="ik-head"><div><h2>Bitkinin Kısımları</h2><p>Etiketleri doğru yere taşı (ya da etikete dokunup sonra kutuya dokun). Sonra sofradaki yiyeceklerin bitkinin hangi kısmı olduğunu bul!</p></div></div>
+    <div class="ik-grid two">
+      <div class="ik-card">
+        <div class="label-stage" id="lstage"><svg viewBox="0 0 400 520" id="lplant" role="img" aria-label="Fasulye bitkisi"></svg></div>
+        <div class="chips" id="chips"></div>
+        <div class="facts" id="facts"></div>
+      </div>
+      <div class="ik-card">
+        <h3 style="font-size:22px;margin-bottom:4px">🍽️ Hangi kısmını yiyoruz?</h3>
+        <p class="ik-muted" style="margin:0 0 12px">Yiyeceği seçip doğru kutuya koy.</p>
+        <div class="foods" id="foods"></div>
+        <div class="buckets" id="buckets"></div>
+        <div class="why" id="f-why"></div>
+        <div class="ik-row" style="margin-top:12px"><button class="ik-btn ghost small" id="f-reset">↺ Baştan</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════ FASULYE GÜNLÜĞÜM ═════════ -->
+  <section class="ik-panel" data-panel="gunluk">
+    <div class="ik-head"><div><h2>Fasulye Günlüğüm</h2><p>Gerçek bir fasulye çimlendir ve her gün gözlemlerini buraya yaz. Fotoğraf da ekleyebilirsin!</p></div>
+      <div class="ik-row"><button class="ik-btn ghost small" id="d-print">🖨️ Boş günlük yazdır</button><button class="ik-btn ghost small" id="d-clear">🗑️ Günlüğü temizle</button></div></div>
+    <div class="ik-grid two" style="margin-bottom:18px">
+      <div class="ik-card">
+        <h3 style="font-size:21px;margin-bottom:8px">🫙 Kavanozda fasulye nasıl çimlendirilir?</h3>
+        <ol class="steps">
+          <li>Temiz bir cam kavanoz ve 2–3 kuru fasulye al.</li>
+          <li>Kavanozun içini ıslak pamuk ya da kâğıt havluyla doldur.</li>
+          <li>Fasulyeleri pamuk ile cam arasına yerleştir; böylece kökleri görebilirsin.</li>
+          <li>Kavanozu ılık ve aydınlık bir yere koy. Pamuk hep nemli kalsın ama su birikmesin.</li>
+          <li>Her gün aynı saatte bak; boyunu cetvelle ölç ve buraya yaz.</li>
+        </ol>
+      </div>
+      <div class="ik-card">
+        <div class="ik-label" style="margin-bottom:6px">Fasulyemin boyu (cm)</div>
+        <svg class="chart" id="d-chart" viewBox="0 0 400 120" preserveAspectRatio="none"></svg>
+        <p class="ik-muted" id="d-sum" style="margin:8px 0 0"></p>
+      </div>
+    </div>
+    <div class="days" id="days"></div>
+  </section>
+</main>
+
+<div id="print-sheet"></div>
+
+<script src="/shared/ilkokul.js"></script>
+<script>
+(function () {
+  const { $, $$, el } = IK;
+
+  /* ═════════════════ BİTKİ BENZETİMİ ═════════════════
+     Basit, çocuk düzeyinde doğru kurallar:
+     · Tohum çimlenmek için su ve ılıklık ister; ışık istemez.
+     · Filiz ve yapraklar besin yapmak için ışık ister. Karanlıkta uzar ama sararır.
+     · Az su kurutur, çok su (çamur) kökü havasız bırakıp çürütür. */
+  const newPlant = (light = 'gunes', temp = 'ilik') => ({ day: 0, water: 60, health: 100, germ: 0, G: 0, h: 0, light, temp, dead: false, cause: '', hist: [0], dry: 0, wet: 0, germDay: null, events: [] });
+
+  function step(p) {
+    if (p.dead) { p.day++; p.hist.push(p.h); return; }
+    p.day++;
+    const evap = ({ gunes: 16, golge: 11, karanlik: 9 })[p.light] * (p.temp === 'soguk' ? 0.6 : 1);
+    p.water = Math.max(0, p.water - evap);
+    const dry = p.water < 8, wet = p.water > 88;
+    p.dry = dry ? p.dry + 1 : 0; p.wet = wet ? p.wet + 1 : 0;
+
+    if (p.germ < 100) {
+      if (!dry && p.water >= 15) p.germ = Math.min(100, p.germ + (p.temp === 'ilik' ? 30 : 8));
+      if (p.wet >= 4) { p.dead = true; p.cause = 'curudu'; }
+      else if (p.dry >= 3 && p.germ >= 50) { p.dead = true; p.cause = 'kurudu'; }
+      if (p.germ >= 100 && p.germDay == null) p.germDay = p.day;
+    } else {
+      let d = dry ? -(p.dry >= 2 ? 30 : 15) : wet ? (p.wet >= 3 ? -20 : -5) : 12;
+      if (p.light === 'karanlik' && p.G > 25) d -= 22;          // tohumdaki besin bitti, ışık yok
+      p.health = Math.max(0, Math.min(100, p.health + d));
+      if (p.health <= 0) { p.dead = true; p.cause = dry ? 'kurudu' : wet ? 'curudu' : 'isiksiz'; }
+      else {
+        const rate = 10 * ({ gunes: 1, golge: 0.55, karanlik: 0.6 })[p.light] * (p.temp === 'ilik' ? 1 : 0.35) * (dry ? 0 : p.health < 40 ? 0.3 : 1);
+        p.G = Math.min(p.light === 'karanlik' ? 45 : 100, p.G + rate);
+        p.h = Math.max(p.h, +(p.G * 0.3 * (p.light === 'karanlik' ? 1.4 : 1)).toFixed(1));
+      }
+    }
+    p.hist.push(p.h);
+  }
+  function stage(p) {
+    if (p.germ < 50) return 0;
+    if (p.germ < 100) return 1;
+    if (p.G < 12) return 2;
+    if (p.G < 30) return 3;
+    if (p.G < 65) return 4;
+    if (p.G < 88) return 5;
+    return 6;
+  }
+  const STAGE_NAMES = ['🫘 Tohum', '🌰 Kök çıktı', '🌱 Filiz', '🌿 İlk yapraklar', '🪴 Büyüyor', '🌸 Çiçek açtı', '🫛 Fasulye verdi'];
+
+  /* ── Çizim ── */
+  function lerpColor(a, b, t) {
+    const pa = a.match(/\w\w/g).map((x) => parseInt(x, 16)), pb = b.match(/\w\w/g).map((x) => parseInt(x, 16));
+    return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  }
+  function drawPlant(p, opt = {}) {
+    const st = stage(p), pale = p.light === 'karanlik' && st >= 2;
+    const green = p.dead ? '#8b6b3d' : pale ? '#cfd879' : p.health < 40 ? '#84a35a' : '#22a565';
+    const dark = p.dead ? '#6b4f2a' : pale ? '#a8b450' : '#15803d';
+    const sky = p.light === 'karanlik' ? '#2b2d42' : p.light === 'golge' ? '#dbe7ef' : '#fff6d6';
+    const soil = lerpColor('c8a27a', '4a2f20', Math.min(1, p.water / 100));
+    const droop = p.dead ? 1 : p.health < 40 ? (40 - p.health) / 40 : 0;
+    let s = `<rect width="300" height="360" fill="${sky}"/>`;
+    if (p.light === 'gunes') s += `<circle cx="262" cy="40" r="44" fill="#fde047" opacity=".35"/><text x="262" y="54" text-anchor="middle" font-size="38">☀️</text>`;
+    if (p.light === 'golge') s += `<text x="258" y="54" text-anchor="middle" font-size="36">⛅</text>`;
+    if (p.light === 'karanlik') s += `<text x="260" y="50" text-anchor="middle" font-size="28">🌙</text>`;
+    if (p.temp === 'soguk') s += `<text x="34" y="50" text-anchor="middle" font-size="28">❄️</text>`;
+    // saksı ve kesit
+    s += `<path d="M70 232 L230 232 L214 338 L86 338 Z" fill="#c2410c"/><path d="M78 236 L222 236 L208 330 L92 330 Z" fill="${soil}"/>
+      <rect x="62" y="222" width="176" height="16" rx="5" fill="#ea580c"/>
+      ${opt.small ? '' : '<text x="96" y="252" font-size="11" font-weight="800" fill="#fff" opacity=".75">toprak altı</text>'}`;
+    // kökler
+    if (st >= 1) {
+      const L = 14 + Math.min(p.G, 70) * 0.5;
+      const rc = p.dead ? '#a8896b' : '#f5f0e1';
+      s += `<path d="M150 276 Q146 ${276 + L / 2} 152 ${276 + L}" stroke="${rc}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+      const n = Math.min(6, Math.floor(p.G / 10));
+      for (let i = 0; i < n; i++) {
+        const y = 284 + i * (L / (n + 1)), side = i % 2 ? 1 : -1, len = 12 + i * 2;
+        s += `<path d="M150 ${y} q ${side * len * .6} 4 ${side * len} ${10 + i}" stroke="${rc}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+      }
+    }
+    // tohum
+    const sw = 1 + Math.min(p.germ, 100) / 220;
+    if (st <= 2) {
+      s += st >= 1
+        ? `<g transform="translate(150 268) scale(${sw})"><path d="M-14 0 a14 9 0 0 1 14 -9 v18 a14 9 0 0 1 -14 -9z" fill="#f3e3c3" stroke="#a16207" stroke-width="2" transform="rotate(-12)"/><path d="M14 0 a14 9 0 0 0 -14 -9 v18 a14 9 0 0 0 14 -9z" fill="#f3e3c3" stroke="#a16207" stroke-width="2" transform="rotate(12)"/></g>`
+        : `<g transform="translate(150 268) scale(${sw})"><ellipse rx="15" ry="9" fill="#f3e3c3" stroke="#a16207" stroke-width="2"/><ellipse cx="2" cy="-2" rx="4" ry="2" fill="#d6b88a"/></g>`;
+    }
+    // gövde
+    if (st >= 2) {
+      const hp = Math.max(16, p.h * 5.4), ex = 150 + droop * 46, ey = 262 - hp + droop * hp * 0.3;
+      const cx = 150 + droop * 8, cy = (262 + ey) / 2;
+      const pt = (t) => [(1 - t) ** 2 * 150 + 2 * (1 - t) * t * cx + t * t * ex, (1 - t) ** 2 * 262 + 2 * (1 - t) * t * cy + t * t * ey];
+      s += `<path d="M150 262 Q${cx} ${cy} ${ex} ${ey}" stroke="${green}" stroke-width="${st >= 4 ? 7 : 5}" fill="none" stroke-linecap="round"/>`;
+      const leaf = (x, y, side, size) => {
+        const ang = side > 0 ? -25 + droop * 75 : 205 - droop * 75;
+        return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang}) scale(${size})"><path d="M0 0 C 10 -13, 34 -14, 46 0 C 34 14, 10 13, 0 0 Z" fill="${green}" stroke="${dark}" stroke-width="1.5"/><path d="M2 0 L40 0" stroke="${dark}" stroke-width="1.5"/></g>`;
+      };
+      // çenek yaprakları (ilk iki yuvarlak yaprak)
+      const top = pt(1);
+      if (st === 2 || st === 3) s += `<ellipse cx="${top[0] - 9}" cy="${top[1] + 2}" rx="11" ry="7" fill="${pale ? '#e5e7a0' : '#a3d977'}" stroke="${dark}" stroke-width="1.5"/><ellipse cx="${top[0] + 9}" cy="${top[1] + 2}" rx="11" ry="7" fill="${pale ? '#e5e7a0' : '#a3d977'}" stroke="${dark}" stroke-width="1.5"/>`;
+      const pairs = st === 3 ? 1 : st >= 4 ? Math.min(4, 1 + Math.floor((p.G - 30) / 14)) : 0;
+      for (let i = 0; i < pairs; i++) {
+        const t = pairs === 1 ? 0.92 : 0.38 + i * (0.55 / (pairs - 1));
+        const [x, y] = pt(Math.min(t, 0.97)), size = st === 3 ? 0.75 : 0.85 + (i < pairs - 1 ? 0.2 : 0);
+        s += leaf(x, y, 1, size) + leaf(x, y, -1, size);
+      }
+      if (st >= 5) {
+        [[0.66, 1], [0.84, -1], [0.95, 1]].forEach(([t, side]) => {
+          const [x, y] = pt(t);
+          if (st === 5) s += `<g transform="translate(${x + side * 10} ${y - 6})">${[0, 72, 144, 216, 288].map((a) => `<ellipse rx="5" ry="3" transform="rotate(${a}) translate(5 0)" fill="${p.dead ? '#c4a484' : '#fbcfe8'}" stroke="#db2777" stroke-width=".8"/>`).join('')}<circle r="2.5" fill="#facc15"/></g>`;
+          else s += `<path d="M${x + side * 4} ${y} q ${side * 10} 22 ${side * 4} 50" stroke="${p.dead ? '#8b6b3d' : '#65a30d'}" stroke-width="8" fill="none" stroke-linecap="round"/>`;
+        });
+      }
+    }
+    if (p.dead && !opt.small) s += `<text x="150" y="120" text-anchor="middle" font-size="40">🥀</text>`;
+    return s;
+  }
+  function chart(svg, hist, max = 32) {
+    const n = Math.max(15, hist.length), w = 400 / n;
+    let s = '';
+    for (let i = 5; i <= max; i += 10) s += `<line x1="0" x2="400" y1="${115 - i / max * 105}" y2="${115 - i / max * 105}" stroke="#eef2ea"/>`;
+    hist.forEach((h, i) => { const bh = Math.max(1, (h || 0) / max * 105); s += `<rect x="${i * w + w * .15}" y="${115 - bh}" width="${w * .7}" height="${bh}" rx="2" fill="${h ? '#22a565' : '#d6e4cf'}"/>`; });
+    svg.innerHTML = s;
+  }
+
+  /* ═════════════════ 1 · SANAL SAKSI ═════════════════ */
+  let plant = newPlant(IK.store.get('light', 'gunes'), IK.store.get('temp', 'ilik'));
+  let autoT = null, lastStage = 0, said = {};
+  const msgs = [];
+  function note(text, kind) {
+    msgs.unshift({ text: `<b>${plant.day}. gün:</b> ${text}`, kind });
+    $('#msgs').innerHTML = msgs.slice(0, 30).map((m) => `<div class="msg ${m.kind || ''}">${m.text}</div>`).join('');
+  }
+  function render() {
+    $('#pot').innerHTML = drawPlant(plant);
+    $('#daybadge').textContent = plant.day + '. gün';
+    $('#stagebadge').textContent = plant.dead ? '🥀 Soldu' : STAGE_NAMES[stage(plant)];
+    const w = plant.water;
+    $('#m-water').style.width = w + '%';
+    $('#m-water').style.background = w < 8 ? '#f59e0b' : w > 88 ? '#7c3aed' : '#38bdf8';
+    $('#v-water').textContent = Math.round(w) + '%';
+    $('#m-health').style.width = plant.health + '%';
+    $('#m-health').style.background = plant.health < 40 ? '#ef4444' : plant.health < 70 ? '#f59e0b' : '#22c55e';
+    $('#v-health').textContent = Math.round(plant.health) + '%';
+    $('#v-height').textContent = plant.h + ' cm';
+    $$('#light button').forEach((b) => b.classList.toggle('on', b.dataset.v === plant.light));
+    $$('#temp button').forEach((b) => b.classList.toggle('on', b.dataset.v === plant.temp));
+    chart($('#chart'), plant.hist);
+    $('#water').disabled = $('#next').disabled = plant.dead;
+  }
+  function afterDay() {
+    const st = stage(plant);
+    if (plant.dead) {
+      stopAuto();
+      const why = { kurudu: 'Toprak çok uzun süre kuru kaldı ve bitki kurudu. Bitkiler suya ihtiyaç duyar!', curudu: 'Toprak hep çamur gibi ıslaktı. Kökler havasız kaldı ve çürüdü. Fazla su da zararlıdır!', isiksiz: 'Karanlıkta yapraklar besin yapamadı. Tohumun içindeki besin bitince bitki soldu. Bitkiler ışığa ihtiyaç duyar!' }[plant.cause];
+      note('🥀 ' + why, 'bad'); IK.wrong(); render(); return;
+    }
+    if (st > lastStage) {
+      const t = {
+        1: 'Tohum su emip şişti, kabuğu çatladı ve ilk <b>kök</b> çıktı. Kök her zaman aşağı doğru büyür! (Bunun için ışık gerekmedi.)',
+        2: '🌱 <b>Filiz</b> toprağın üstüne çıktı! Üstündeki iki yuvarlak parça tohumun kendisi: içindeki besinle filizi besliyor.',
+        3: '🌿 İlk gerçek <b>yapraklar</b> açtı. Yapraklar güneş ışığıyla bitkinin besinini yapar.',
+        4: '🪴 Bitki hızla büyüyor; yeni yapraklar çıkıyor, kökler de toprakta yayılıyor.',
+        5: '🌸 <b>Çiçek</b> açtı! Çiçekler yeni tohumların oluşacağı yerdir.',
+        6: '🫛 Çiçekler fasulye <b>kabuklarına</b> dönüştü. İçlerinde yeni tohumlar var! Yaşam döngüsü tamamlandı.',
+      }[st];
+      if (t) note(t);
+      if (st === 2 || st === 5) IK.right(null, 1);
+      if (st === 6) { IK.win('Fasulyen tohum verdi! 🫛'); stopAuto(); }
+      lastStage = st;
+    }
+    if (plant.light === 'karanlik' && st >= 2 && !said.pale) { said.pale = 1; note('Filiz karanlıkta <b>sarardı</b> ve ışık bulmak için incecik uzuyor.', 'warn'); }
+    if (plant.water < 8) note('Toprak kurudu! 💧 Sula.', 'warn');
+    else if (plant.water > 88) note('Toprak çamur gibi! Kökler nefes alamıyor; biraz bekle.', 'warn');
+    if (plant.temp === 'soguk' && plant.germ < 100 && !said.cold && plant.day >= 3) { said.cold = 1; note('Soğukta tohum çok yavaş uyanıyor. Ilık bir yere almayı dene.', 'warn'); }
+    render();
+  }
+  function nextDay() { if (plant.dead) return; step(plant); afterDay(); }
+  function stopAuto() { clearInterval(autoT); autoT = null; $('#auto').textContent = '▶️ Otomatik'; }
+  $('#next').addEventListener('click', nextDay);
+  $('#auto').addEventListener('click', () => {
+    if (autoT) return stopAuto();
+    if (plant.dead) return;
+    autoT = setInterval(nextDay, 1100); $('#auto').textContent = '⏸️ Durdur';
+  });
+  $('#water').addEventListener('click', () => {
+    if (plant.dead) return;
+    plant.water = Math.min(100, plant.water + 30);
+    IK.beep('tick');
+    if (plant.water > 88) IK.toast('Dikkat, çok ıslak! 💦');
+    render();
+  });
+  $$('#light button').forEach((b) => b.addEventListener('click', () => { plant.light = b.dataset.v; IK.store.set('light', plant.light); render(); }));
+  $$('#temp button').forEach((b) => b.addEventListener('click', () => { plant.temp = b.dataset.v; IK.store.set('temp', plant.temp); render(); }));
+  function replant() {
+    stopAuto(); plant = newPlant(plant.light, plant.temp); lastStage = 0; said = {}; msgs.length = 0;
+    note('Bir fasulye tohumu toprağa ekildi. 🫘 Toprak nemli tutulursa birkaç günde uyanacak.'); render();
+  }
+  $('#replant').addEventListener('click', replant);
+
+  /* ═════════════════ 2 · 3 SAKSI DENEYİ ═════════════════ */
+  const EXP = {
+    su: {
+      q: 'Hangi saksıdaki fasulye en iyi büyür?', ask: 'best',
+      pots: [
+        { k: 'A', c: '#16a34a', name: 'Düzenli sulama', sub: 'Toprak kuruyunca sulanır', light: 'gunes', temp: 'ilik', w: 'normal' },
+        { k: 'B', c: '#f59e0b', name: 'Hiç sulama yok', sub: 'Hiç su verilmez', light: 'gunes', temp: 'ilik', w: 'none' },
+        { k: 'C', c: '#7c3aed', name: 'Aşırı sulama', sub: 'Her gün bol su', light: 'gunes', temp: 'ilik', w: 'lots' },
+      ],
+      end: 'Bitkiler suya ihtiyaç duyar ama <b>ne az ne çok</b>: B susuz kalıp kurudu, C’nin toprağı çamur oldu ve tohum havasız kalıp çürüdü. En iyi A büyüdü.',
+    },
+    isik: {
+      q: 'Hangi saksıdaki fasulye en sağlıklı büyür?', ask: 'best',
+      pots: [
+        { k: 'A', c: '#16a34a', name: 'Güneşli pencere', sub: 'Bol ışık', light: 'gunes', temp: 'ilik', w: 'normal' },
+        { k: 'B', c: '#0ea5e9', name: 'Gölge', sub: 'Az ışık', light: 'golge', temp: 'ilik', w: 'normal' },
+        { k: 'C', c: '#334155', name: 'Karanlık dolap', sub: 'Hiç ışık yok', light: 'karanlik', temp: 'ilik', w: 'normal' },
+      ],
+      end: 'Üçü de çimlendi: tohum çimlenmek için ışığa ihtiyaç duymaz. Ama sonra fark ortaya çıktı: Güneşteki A yeşil, güçlü büyüdü ve çiçek açtı. Gölgedeki B yavaş büyüdü. Karanlıktaki C ışık bulmak için incecik <b>uzadı ama sarardı</b>, cılız kaldı ve çiçek açamadı. Yeşil yapraklar besin yapmak için ışığa ihtiyaç duyar.',
+    },
+    sicaklik: {
+      q: 'Hangi saksıdaki tohum daha önce çimlenir?', ask: 'first',
+      pots: [
+        { k: 'A', c: '#ea580c', name: 'Ilık oda', sub: '20–25 °C', light: 'gunes', temp: 'ilik', w: 'normal' },
+        { k: 'B', c: '#0284c7', name: 'Soğuk balkon', sub: '5–8 °C', light: 'gunes', temp: 'soguk', w: 'normal' },
+      ],
+      end: 'Ilık odadaki A birkaç günde çimlendi ve hızla büyüdü. Soğuktaki B çok geç uyandı ve yavaş büyüdü. Tohumların çimlenmesi ve bitkinin büyümesi için <b>uygun sıcaklık</b> gerekir. Bu yüzden çiftçiler tohumları ilkbaharda eker.',
+    },
+  };
+  let xVar = 'su', xHyp = null, xPlants = [], xT = null;
+  function xSetup() {
+    const E = EXP[xVar];
+    clearInterval(xT); xT = null; xHyp = null;
+    xPlants = E.pots.map((d) => newPlant(d.light, d.temp));
+    $('#q-text').textContent = E.q;
+    $('#hyp').innerHTML = E.pots.map((d) => `<button class="ik-choice" data-k="${d.k}"><span style="color:${d.c}">${d.k}</span> · ${d.name}</button>`).join('');
+    $$('#hyp .ik-choice').forEach((b) => b.addEventListener('click', () => {
+      if (xT || xPlants[0].day) return;
+      xHyp = b.dataset.k; $$('#hyp .ik-choice').forEach((x) => x.classList.toggle('sel', x === b)); $('#run').disabled = false;
+    }));
+    $('#run').disabled = true; $('#run').textContent = '▶️ Deneyi başlat';
+    $('#x-why').classList.remove('show');
+    $$('#var button').forEach((b) => (b.disabled = false));
+    xRender();
+  }
+  function xRender() {
+    const E = EXP[xVar];
+    $('#pots3').className = 'pots3' + (E.pots.length === 2 ? ' two' : '');
+    $('#pots3').innerHTML = E.pots.map((d, i) => {
+      const p = xPlants[i];
+      const info = p.dead ? '🥀 Soldu' : `${STAGE_NAMES[stage(p)]} · ${p.h} cm`;
+      return `<div class="pcard"><div class="ph"><span class="l" style="background:${d.c}">${d.k}</span><div>${d.name}<small>${d.sub}</small></div></div>
+        <svg viewBox="0 30 300 320">${drawPlant(p, { small: true })}</svg><div class="pf">${info}</div></div>`;
+    }).join('');
+    $('#x-day').textContent = `Gün ${xPlants[0].day} / 14`;
+  }
+  function water(p, rule) {
+    if (rule === 'normal' && p.water < 45) p.water = Math.min(100, p.water + 35);
+    if (rule === 'lots') p.water = Math.min(100, p.water + 40);
+  }
+  $('#run').addEventListener('click', () => {
+    if (xT || !xHyp) return;
+    if (xPlants[0].day >= 14) { xSetup(); return; }
+    const E = EXP[xVar];
+    $('#run').disabled = true; $$('#var button').forEach((b) => (b.disabled = true));
+    xT = setInterval(() => {
+      xPlants.forEach((p, i) => { water(p, E.pots[i].w); step(p); });
+      xRender();
+      if (xPlants[0].day >= 14) { clearInterval(xT); xT = null; xFinish(); }
+    }, 450);
+  });
+  function xFinish() {
+    const E = EXP[xVar];
+    const score = (p, i) => E.ask === 'tallest' ? p.h : E.ask === 'first' ? -(p.germDay || 99) : (p.dead ? -1 : p.G + p.health / 10);
+    let best = 0; xPlants.forEach((p, i) => { if (score(p, i) > score(xPlants[best], best)) best = i; });
+    const ans = E.pots[best].k, ok = xHyp === ans;
+    $$('#hyp .ik-choice').forEach((b) => b.classList.add(b.dataset.k === ans ? 'ok' : b.dataset.k === xHyp ? 'bad' : 'x'));
+    const w = $('#x-why');
+    w.innerHTML = `<b>${ok ? '🎯 Tahminin doğru!' : 'Tahminin tutmadı — bilim insanları da sık sık yanılır!'}</b> Cevap: <b>${ans}</b>.<br>${E.end}<br><br>🔎 <b>Neden adil test?</b> Saksıların hepsinde aynı tohum, aynı toprak ve aynı saksı vardı; yalnızca <b>${({ su: 'su', isik: 'ışık', sicaklik: 'sıcaklık' })[xVar]}</b> farklıydı. Böylece farkın sebebinin bu olduğunu anlayabildik.`;
+    w.classList.add('show');
+    if (ok) IK.win('Bilim insanı gibi düşündün! 🔬'); else IK.right(null, 1);
+    $('#run').disabled = false; $('#run').textContent = '↺ Yeni deney';
+    $$('#var button').forEach((b) => (b.disabled = false));
+  }
+  $$('#var button').forEach((b) => b.addEventListener('click', () => {
+    if (xT) return;
+    xVar = b.dataset.v; $$('#var button').forEach((x) => x.classList.toggle('on', x === b)); xSetup();
+  }));
+
+  /* ═════════════════ 3 · BİTKİNİN KISIMLARI ═════════════════ */
+  const PARTS = [
+    { id: 'cicek', name: 'Çiçek', x: 77, y: 18, tx: 262, ty: 106, fact: '🌸 <b>Çiçek:</b> Yeni tohumların oluştuğu yerdir. Arılar çiçekten çiçeğe polen taşır.' },
+    { id: 'meyve', name: 'Meyve', x: 80, y: 42, tx: 238, ty: 236, fact: '🫛 <b>Meyve:</b> Tohumları korur ve taşır. Fasulye kabuğu da bir meyvedir!' },
+    { id: 'tohum', name: 'Tohum', x: 22, y: 53, tx: 102, ty: 236, fact: '🫘 <b>Tohum:</b> İçinde minicik bir bitki ve onun ilk besini saklıdır.' },
+    { id: 'yaprak', name: 'Yaprak', x: 18, y: 20, tx: 160, ty: 150, fact: '🍃 <b>Yaprak:</b> Güneş ışığı, hava ve suyla bitkinin besinini yapar.' },
+    { id: 'govde', name: 'Gövde', x: 76, y: 63, tx: 204, ty: 336, fact: '🌿 <b>Gövde:</b> Bitkiyi dik tutar; suyu kökten yapraklara taşır.' },
+    { id: 'kok', name: 'Kök', x: 75, y: 87, tx: 214, ty: 440, fact: '🥕 <b>Kök:</b> Topraktan su ve mineral emer, bitkiyi toprağa tutturur.' },
+  ];
+  function drawLabelPlant() {
+    const g = '#22a565', d = '#15803d';
+    const leaf = (x, y, a, s = 1) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${s})"><path d="M0 0 C 14 -18, 48 -20, 66 0 C 48 20, 14 18, 0 0 Z" fill="${g}" stroke="${d}" stroke-width="2"/><path d="M3 0 L58 0" stroke="${d}" stroke-width="2"/></g>`;
+    const flower = (x, y) => `<g transform="translate(${x} ${y})">${[0, 72, 144, 216, 288].map((a) => `<ellipse rx="10" ry="6" transform="rotate(${a}) translate(10 0)" fill="#fbcfe8" stroke="#db2777" stroke-width="1.2"/>`).join('')}<circle r="5" fill="#facc15"/></g>`;
+    $('#lplant').innerHTML = `
+      <rect width="400" height="520" fill="#f7fbff"/><rect y="365" width="400" height="155" fill="#a47148"/><rect y="365" width="400" height="10" fill="#7c4a2a"/>
+      <path d="M200 372 Q196 420 202 480" stroke="#f5f0e1" stroke-width="7" fill="none" stroke-linecap="round"/>
+      ${[[388, -1, 34], [400, 1, 40], [416, -1, 44], [432, 1, 38], [450, -1, 30], [462, 1, 26]].map(([y, s, l]) => `<path d="M200 ${y} q ${s * l * .6} 6 ${s * l} ${14}" stroke="#f5f0e1" stroke-width="4" fill="none" stroke-linecap="round"/>`).join('')}
+      <path d="M200 372 Q206 250 200 70" stroke="${g}" stroke-width="10" fill="none" stroke-linecap="round"/>
+      ${leaf(201, 300, -20)}${leaf(199, 300, 200)}${leaf(203, 220, -28, 1.1)}${leaf(203, 220, 208, 1.1)}${leaf(201, 140, -30, .95)}${leaf(201, 140, 210, .95)}${leaf(200, 76, -60, .7)}${leaf(200, 76, 240, .7)}
+      ${flower(258, 112)}${flower(282, 92)}
+      <path d="M216 186 q 34 26 20 96" stroke="#65a30d" stroke-width="13" fill="none" stroke-linecap="round"/><path d="M212 190 q 18 30 10 90" stroke="#65a30d" stroke-width="11" fill="none" stroke-linecap="round"/>
+      <g transform="translate(70 230)"><path d="M0 0 q 40 -14 72 6 q -30 24 -72 -6z" fill="#84cc16" stroke="#4d7c0f" stroke-width="2"/>${[14, 32, 50].map((x) => `<ellipse cx="${x}" cy="3" rx="8" ry="6" fill="#f3e3c3" stroke="#a16207" stroke-width="1.5"/>`).join('')}</g>
+      <text x="200" y="508" text-anchor="middle" font-size="14" font-weight="800" fill="#fff" opacity=".8">toprak</text>
+      ${PARTS.map((q) => `<line x1="${q.x * 4}" y1="${q.y * 5.2}" x2="${q.tx}" y2="${q.ty}" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="5 4"/><circle cx="${q.tx}" cy="${q.ty}" r="5" fill="#fff" stroke="#16a34a" stroke-width="3"/>`).join('')}`;
+  }
+  let lPlaced = IK.store.get('labels', {}), lSel = null;
+  function renderLabels() {
+    const st = $('#lstage');
+    $$('.dot', st).forEach((d) => d.remove());
+    PARTS.forEach((p) => {
+      const d = el('div', { class: 'dot' + (lPlaced[p.id] ? ' filled' : ''), 'data-id': p.id }, lPlaced[p.id] ? p.name : '?');
+      d.style.left = p.x + '%'; d.style.top = p.y + '%';
+      d.addEventListener('click', () => { if (lSel) dropLabel(lSel, d); });
+      st.appendChild(d);
+    });
+    const ch = $('#chips'); ch.innerHTML = '';
+    IK.shuffle(PARTS.filter((p) => !lPlaced[p.id])).forEach((p) => {
+      const c = el('button', { class: 'chip' + (lSel === p.id ? ' sel' : '') }, p.name);
+      c.addEventListener('click', () => { lSel = lSel === p.id ? null : p.id; $$('.chip').forEach((x) => x.classList.toggle('sel', x === c && lSel)); });
+      IK.drag(c, { zones: '.dot', onDrop: (_, z) => { if (z) dropLabel(p.id, z); } });
+      ch.appendChild(c);
+    });
+    if (!ch.children.length) ch.innerHTML = '<span class="ik-muted">Hepsi yerinde! 🎉 <button class="ik-btn ghost small" id="l-reset">↺ Baştan</button></span>';
+    const r = $('#l-reset'); if (r) r.addEventListener('click', () => { lPlaced = {}; IK.store.set('labels', lPlaced); renderLabels(); });
+    $('#facts').innerHTML = PARTS.filter((p) => lPlaced[p.id]).map((p) => `<div>${p.fact}</div>`).join('');
+  }
+  function dropLabel(id, dot) {
+    lSel = null;
+    if (dot.dataset.id === id) {
+      lPlaced[id] = 1; IK.store.set('labels', lPlaced); IK.right(null);
+      renderLabels();
+      if (Object.keys(lPlaced).length === PARTS.length) IK.win('Bitkinin bütün kısımlarını buldun! 🌿');
+    } else {
+      dot.classList.remove('bad'); void dot.offsetWidth; dot.classList.add('bad'); IK.wrong('Bu kısım değil, tekrar dene!');
+      $$('.chip').forEach((x) => x.classList.remove('sel'));
+    }
+  }
+
+  const BUCKETS = [
+    { id: 'kok', name: 'Kök', e: '🥕' }, { id: 'govde', name: 'Gövde', e: '🌿' }, { id: 'yaprak', name: 'Yaprak', e: '🍃' },
+    { id: 'cicek', name: 'Çiçek', e: '🌸' }, { id: 'meyve', name: 'Meyve', e: '🍎' }, { id: 'tohum', name: 'Tohum', e: '🫘' },
+  ];
+  const FOODS = [
+    { id: 'havuc', name: 'Havuç', e: '🥕', b: 'kok', why: 'Havuç bitkinin köküdür; besinini kökünde depolar.' },
+    { id: 'patates', name: 'Patates', e: '🥔', b: 'govde', why: 'Şaşırtıcı! Patates kök değil, toprak altında büyüyen bir gövdedir. Üzerindeki “gözler” yeni filizlerin çıktığı tomurcuklardır.' },
+    { id: 'marul', name: 'Marul', e: '🥬', b: 'yaprak', why: 'Marulun yediğimiz kısmı yapraklarıdır.' },
+    { id: 'brokoli', name: 'Brokoli', e: '🥦', b: 'cicek', why: 'Brokolinin minik yeşil topları açmamış çiçek tomurcuklarıdır!' },
+    { id: 'elma', name: 'Elma', e: '🍎', b: 'meyve', why: 'Elma bir meyvedir; içinde çekirdekleri (tohumları) vardır.' },
+    { id: 'domates', name: 'Domates', e: '🍅', b: 'meyve', why: 'Domatesi sebze sanırız ama bilimsel olarak meyvedir, çünkü içinde tohumlar vardır.' },
+    { id: 'salatalik', name: 'Salatalık', e: '🥒', b: 'meyve', why: 'Salatalığı kestiğinde içindeki tohumları görürsün: o da bir meyvedir!' },
+    { id: 'misir', name: 'Mısır', e: '🌽', b: 'tohum', why: 'Mısır taneleri tohumdur. Patlamış mısır da ısınınca patlayan tohumlardır.' },
+    { id: 'aycekirdegi', name: 'Ay çekirdeği', e: '🌻', b: 'tohum', why: 'Ay çekirdekleri ayçiçeğinin tohumlarıdır.' },
+    { id: 'maydanoz', name: 'Maydanoz', e: '🌿', b: 'yaprak', why: 'Maydanozun yaprağını yeriz.' },
+    { id: 'zencefil', name: 'Zencefil', e: '🫚', b: 'govde', why: 'Zencefil, toprak altında yatay büyüyen bir gövdedir.' },
+    { id: 'fasulye', name: 'Kuru fasulye', e: '🫘', b: 'tohum', why: 'Kuru fasulye tanesi bir tohumdur; ekersen yeni bir fasulye bitkisi çıkar!' },
+    { id: 'cilek', name: 'Çilek', e: '🍓', b: 'meyve', why: 'Çilek bir meyvedir. Dışındaki minik noktalar tohumlarıdır.' },
+    { id: 'tatlipatates', name: 'Tatlı patates', e: '🍠', b: 'kok', why: 'Tatlı patates, patatesin aksine gerçek bir köktür! Bitki besinini bu kalın kökte depolar.' },
+  ];
+  let fDone = IK.store.get('foods', {}), fSel = null;
+  function renderFoods() {
+    const box = $('#foods'); box.innerHTML = '';
+    FOODS.filter((f) => !fDone[f.id]).forEach((f) => {
+      const b = el('button', { class: 'food' + (fSel === f.id ? ' sel' : '') }, `<span class="e">${f.e}</span>${f.name}`);
+      b.addEventListener('click', () => { fSel = fSel === f.id ? null : f.id; renderFoods(); });
+      IK.drag(b, { zones: '.bucket', onDrop: (_, z) => { if (z) putFood(f.id, z.dataset.id); } });
+      box.appendChild(b);
+    });
+    if (!box.children.length) box.innerHTML = '<span class="ik-muted">Hepsini yerleştirdin! 🎉</span>';
+    const bk = $('#buckets'); bk.innerHTML = '';
+    BUCKETS.forEach((b) => {
+      const d = el('div', { class: 'bucket', 'data-id': b.id }, `<h4>${b.e} ${b.name}</h4><div class="in">${FOODS.filter((f) => fDone[f.id] === b.id).map((f) => `<span title="${f.name}">${f.e}</span>`).join('')}</div>`);
+      d.addEventListener('click', () => { if (fSel) putFood(fSel, b.id); });
+      bk.appendChild(d);
+    });
+  }
+  function putFood(id, bucket) {
+    const f = FOODS.find((x) => x.id === id), w = $('#f-why');
+    fSel = null;
+    if (f.b === bucket) {
+      fDone[id] = bucket; IK.store.set('foods', fDone); IK.right(null);
+      w.innerHTML = `<b>${f.e} Doğru!</b> ${f.why}`; w.classList.add('show');
+      if (Object.keys(fDone).length === FOODS.length) IK.win('Sofradaki bütün bitki kısımlarını buldun! 🍽️');
+    } else {
+      IK.wrong(); w.innerHTML = `<b>${f.e} ${f.name} oraya ait değil.</b> Bir daha düşün: bu, bitkinin toprağın altında mı, üstünde mi büyüyen kısmı? İçinde tohum var mı?`; w.classList.add('show');
+    }
+    renderFoods();
+  }
+  $('#f-reset').addEventListener('click', () => { fDone = {}; IK.store.set('foods', fDone); $('#f-why').classList.remove('show'); renderFoods(); });
+
+  /* ═════════════════ 4 · FASULYE GÜNLÜĞÜM ═════════════════ */
+  const DAYS = 14;
+  let diary = IK.store.get('diary', {});
+  const saveDiary = () => {
+    try { localStorage.setItem('ik:' + (location.pathname.split('/').filter(Boolean)[0] || 'app') + ':diary', JSON.stringify(diary)); }
+    catch (e) { IK.toast('Fotoğraflar için yer kalmadı; bazı fotoğrafları silmeyi dene.', 'bad'); }
+  };
+  function renderDiary() {
+    const box = $('#days'); box.innerHTML = '';
+    for (let d = 1; d <= DAYS; d++) {
+      const v = diary[d] || {};
+      const has = v.h || v.note || v.photo || v.kok || v.filiz || v.yaprak;
+      const c = el('div', { class: 'daycard' + (has ? ' has' : '') });
+      c.innerHTML = `<h4>${d}. gün <span>${has ? '✅' : ''}</span></h4>
+        <label style="font-size:13.5px;font-weight:800">Boy: <input type="number" min="0" max="100" step="0.5" value="${v.h ?? ''}" data-k="h"> cm</label>
+        <div class="checks">${[['kok', 'Kök çıktı'], ['filiz', 'Filiz çıktı'], ['yaprak', 'Yaprak açtı']].map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${v[k] ? 'checked' : ''}>${n}</label>`).join('')}</div>
+        <textarea data-k="note" placeholder="Ne gördün? Rengi, şekli, kokusu…">${v.note ? v.note.replace(/</g, '&lt;') : ''}</textarea>
+        <img class="photo ${v.photo ? 'on' : ''}" alt="${d}. gün fotoğrafı" ${v.photo ? `src="${v.photo}"` : ''}>
+        <label class="pbtn">📷 ${v.photo ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle'}<input type="file" accept="image/*" capture="environment"></label>`;
+      const set = (k, val) => { diary[d] = { ...(diary[d] || {}), [k]: val }; saveDiary(); c.classList.add('has'); c.querySelector('h4 span').textContent = '✅'; diaryChart(); };
+      c.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener(inp.type === 'checkbox' ? 'change' : 'input', () => set(inp.dataset.k, inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? (inp.value === '' ? null : +inp.value) : inp.value)));
+      c.querySelector('input[type=file]').addEventListener('change', (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const img = new Image(), url = URL.createObjectURL(f);
+        img.onload = () => {
+          const W = 320, sc = W / img.width, cv = document.createElement('canvas');
+          cv.width = W; cv.height = Math.round(img.height * sc);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          const data = cv.toDataURL('image/jpeg', 0.7); URL.revokeObjectURL(url);
+          set('photo', data); renderDiary();
+        };
+        img.src = url;
+      });
+      box.appendChild(c);
+    }
+    diaryChart();
+  }
+  function diaryChart() {
+    const hist = []; for (let d = 1; d <= DAYS; d++) hist.push(diary[d] && diary[d].h ? diary[d].h : 0);
+    const max = Math.max(10, ...hist) * 1.1;
+    chart($('#d-chart'), hist, max);
+    const filled = Object.keys(diary).filter((k) => { const v = diary[k]; return v && (v.h || v.note || v.photo || v.kok || v.filiz || v.yaprak); }).length;
+    const last = hist.filter(Boolean).pop();
+    $('#d-sum').textContent = filled ? `${filled} gün kaydettin.${last ? ' Son ölçüm: ' + last + ' cm.' : ''}` : 'Henüz kayıt yok. İlk gününü yaz!';
+  }
+  $('#d-clear').addEventListener('click', () => {
+    if (!confirm('Günlükteki bütün yazılar ve fotoğraflar silinsin mi? Bu geri alınamaz.')) return;
+    diary = {}; saveDiary(); renderDiary();
+  });
+  $('#d-print').addEventListener('click', () => {
+    const rows = Array.from({ length: DAYS }, (_, i) => `<tr><td style="width:12mm;text-align:center"><b>${i + 1}</b></td><td style="width:22mm"></td><td style="width:18mm"></td><td class="tall"></td></tr>`).join('');
+    $('#print-sheet').innerHTML = `<h1>🌱 Fasulye Günlüğüm</h1><p>Her gün aynı saatte fasulyene bak, boyunu ölç ve gördüklerini yaz ya da çiz.</p>
+      <table><thead><tr><th>Gün</th><th>Tarih</th><th>Boy (cm)</th><th>Ne gördüm? (yaz ya da çiz)</th></tr></thead><tbody>${rows}</tbody></table>
+      <p style="text-align:left;margin-top:6mm">Adım Soyadım: ..................................................</p>`;
+    window.print();
+  });
+
+  /* ── Başlat ── */
+  replant();
+  xSetup();
+  drawLabelPlant(); renderLabels(); renderFoods();
+  renderDiary();
+  IK.tabs((id) => { if (id !== 'saksi') stopAuto(); });
+})();
+</script>
+</body>
+</html>
