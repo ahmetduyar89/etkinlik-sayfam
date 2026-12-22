@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Eşit kollu terazide siparişleri tart, yıldızları topla ve terazi ustası ol.">
+  <title>Terazi Ustası | Atölye</title>
+  <link rel="stylesheet" href="/shared/ilkokul.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="ik-top">
+    <div class="ik-brand">
+      <div class="ik-logo" aria-hidden="true">⚖️</div>
+      <div><h1>Terazi Ustası</h1><p>4. sınıf · Denge oyunu</p></div>
+    </div>
+    <nav class="ik-tabs" aria-label="Etkinlik bölümleri">
+      <button class="ik-tab active" data-mode="game" aria-pressed="true">🎮 Denge oyunu</button>
+      <button class="ik-tab" data-mode="free" aria-pressed="false">🧪 Serbest deney</button>
+      <button class="ik-tab" data-mode="model" aria-pressed="false">📝 Maketimle deney</button>
+    </nav>
+    <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="true" aria-label="Oyun sesi">
+      <span id="sound-icon" aria-hidden="true">🔊</span><span id="sound-label">Ses açık</span>
+    </button>
+  </header>
+
+  <main class="ik-main">
+    <section id="virtual">
+      <div class="game-hud" id="game-hud">
+        <div class="game-hud-main">
+          <div class="game-chapter">
+            <div class="chapter-icon" id="chapter-icon" aria-hidden="true">🧺</div>
+            <div><div class="chapter-label" id="chapter-label">Bölüm 1 / 3</div><h2 id="chapter-title">Pazar</h2></div>
+          </div>
+          <div class="scoreboard" role="status" aria-live="polite">
+            <span class="score-label">Toplanan yıldızlar</span>
+            <strong>⭐ <span id="game-score">0</span> <span class="score-max">/ 36</span></strong>
+          </div>
+        </div>
+        <div class="trail-header"><span id="game-progress">Görev 1 / 12</span><span id="game-rank">Çırak</span></div>
+        <div class="level-trail" id="level-trail" aria-label="Görev ilerlemesi"></div>
+      </div>
+      <div class="ik-head" id="free-heading" hidden>
+        <div><h2>Serbest deney</h2><p>Kefeyi seç, nesne veya kütle ekle. İki kefenin toplam kütlesini karşılaştır.</p></div>
+      </div>
+      <div class="workbench">
+        <div class="ik-card scale-card">
+          <div class="scale-visual">
+          <div class="scale-heading">
+            <h3>Eşit kollu terazi</h3>
+            <span id="scale-badge" class="scale-badge">Dengede</span>
+          </div>
+
+          <div class="scale-scene" id="scale-scene" aria-hidden="true">
+            <div class="scene-world">
+              <div class="market-world">
+                <span class="cloud cloud-one"></span><span class="cloud cloud-two"></span>
+                <div class="market-stall prop-left"><div class="stall-awning"></div><span>🍎 🍐</span></div>
+                <div class="market-stall prop-right"><div class="stall-awning"></div><span>🍊 🍋</span></div>
+              </div>
+              <div class="toy-world">
+                <div class="toy-shelf prop-left"><span>🧸</span><span>🚗</span></div>
+                <div class="toy-shelf prop-right"><span>🪁</span><span>🎲</span></div>
+              </div>
+              <div class="cargo-world">
+                <div class="cargo-window"></div>
+                <div class="cargo-stack prop-left"><i></i><i></i></div>
+                <div class="cargo-stack prop-right"><i></i><i></i></div>
+              </div>
+            </div>
+            <div class="scene-label left-label">SOL KEFE</div>
+            <div class="scene-label right-label">SAĞ KEFE</div>
+            <div class="reference-line"></div>
+            <div class="stand"><div class="scale-face"><i class="face-eye"></i><i class="face-eye"></i><i class="face-smile"></i></div></div>
+            <div class="stand-base"></div>
+            <div class="beam" id="beam">
+              <div class="arm-mark arm-left"></div><div class="arm-mark arm-right"></div>
+              <div class="hanger hanger-left">
+                <div class="cord"></div>
+                <div class="pan-load" id="load-left"></div>
+                <div class="pan pan-left"></div>
+              </div>
+              <div class="hanger hanger-right">
+                <div class="cord"></div>
+                <div class="pan-load" id="load-right"></div>
+                <div class="pan pan-right"></div>
+              </div>
+              <div class="beam-end end-left"></div>
+              <div class="beam-end end-right"></div>
+            </div>
+            <div class="pivot"></div>
+            <div class="pivot-label">Destek noktası</div>
+            <div class="balance-sparkles"><span>✦</span><span>✧</span><span>✦</span><span>✧</span></div>
+          </div>
+          <div class="readouts">
+            <div class="reading reading-left"><span>Sol kefe</span><strong id="mass-left">0 g</strong></div>
+            <span class="comparison" id="comparison" aria-label="eşittir">=</span>
+            <div class="reading reading-right"><span>Sağ kefe</span><strong id="mass-right">0 g</strong></div>
+          </div>
+          <p class="scale-message" id="scale-message" role="status" aria-live="polite">Kefeler boş ve terazi dengede.</p>
+          </div>
+
+          <div class="pan-lists" id="pan-lists">
+            <div class="pan-list">
+              <div class="list-head"><h3>Sol kefedekiler</h3><button class="text-btn" id="clear-left" type="button">Boşalt</button></div>
+              <div id="list-left" class="contents"></div>
+            </div>
+            <div class="pan-list">
+              <div class="list-head"><h3>Sağ kefedekiler</h3><button class="text-btn" id="clear-right" type="button">Boşalt</button></div>
+              <div id="list-right" class="contents"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ik-card activity-card">
+          <section id="free-controls">
+            <h3>1. Kefe seç</h3>
+            <div class="side-selector" role="group" aria-label="Nesne eklenecek kefe">
+              <button class="side-button side-left" data-side="left" aria-pressed="true">Sol kefe</button>
+              <button class="side-button side-right" data-side="right" aria-pressed="false">Sağ kefe</button>
+            </div>
+            <h3>2. Nesne veya kütle ekle</h3>
+            <p class="small-copy">Her karta dokunduğunda seçili kefeye bir tane eklenir.</p>
+            <div id="object-shelf" class="shelf"></div>
+            <h4>Ölçü kütleleri</h4>
+            <div id="free-weights" class="shelf weights"></div>
+            <p class="small-copy">Nesnelerin kütleleri bu sanal deney için örnektir.</p>
+            <button class="ik-btn ghost" id="reset-free">Teraziyi boşalt</button>
+          </section>
+
+          <div id="game-order" class="game-order">
+            <div class="order-type" id="order-type">Denge siparişi</div>
+            <div class="order-top">
+              <div class="order-icon" id="order-icon" aria-hidden="true">🍎</div>
+              <div><h3 id="order-title">Elmayı tart</h3><p id="order-story">Pazarcının elmasını tart ve ilk siparişi hazırla.</p></div>
+            </div>
+          </div>
+          <section id="predict-controls" hidden>
+            <div class="prediction-loads" id="prediction-loads"></div>
+            <h3>Terazi ne yapacak?</h3>
+            <div class="prediction-options" role="group" aria-label="Tahminin">
+              <button class="ik-choice" data-prediction="left" aria-pressed="false">↙ Sol kefe aşağı iner</button>
+              <button class="ik-choice" data-prediction="equal" aria-pressed="false">↔ Dengede kalır</button>
+              <button class="ik-choice" data-prediction="right" aria-pressed="false">↘ Sağ kefe aşağı iner</button>
+            </div>
+            <div class="ik-row action-row">
+              <button class="ik-btn" id="test-prediction" disabled>Tahminimi gönder</button>
+            </div>
+          </section>
+
+          <section id="mission-controls" hidden>
+            <p id="mission-instruction" class="small-copy">Sağ kefeye ölçü kütleleri ekle ve dengeyi sağla.</p>
+            <div class="move-bar"><span>Hamle <strong id="move-count">0</strong></span><span>3 ⭐ hedefi <strong id="move-target">2</strong> hamle</span></div>
+            <div id="mission-weights" class="game-weights"></div>
+            <div class="ik-row game-tools">
+              <button class="ik-btn ghost small" id="remove-all">Sağ kefeyi boşalt</button>
+              <button class="ik-btn ghost small" id="show-hint">💡 İpucu (2 ★)</button>
+            </div>
+            <p id="game-hint" class="hint-text" hidden></p>
+            <div class="ik-row action-row">
+              <button class="ik-btn" id="check-mission">📦 Siparişi gönder</button>
+            </div>
+          </section>
+          <p id="game-feedback" class="result" role="status" hidden></p>
+          <section id="round-reward" class="round-reward" hidden>
+            <div class="reward-stars" id="reward-stars" role="img"></div>
+            <h3 id="reward-heading">Sipariş hazır!</h3>
+            <p id="reward-text"></p>
+            <button class="ik-btn" id="next-round">Sonraki görev →</button>
+          </section>
+
+          <section class="finish" id="finish-controls" hidden>
+            <span class="finish-icon" aria-hidden="true">🏆</span>
+            <h3 id="finish-heading"></h3>
+            <p id="finish-text"></p>
+            <button class="ik-btn" id="restart">Yeniden oyna</button>
+            <p class="finish-best" id="finish-best"></p>
+            <button class="ik-btn ghost" id="continue">Maketimle deney →</button>
+          </section>
+        </div>
+      </div>
+      <aside class="science-note" id="science-note" hidden>
+        <span class="note-icon" aria-hidden="true">💡</span>
+        <div><h3 id="note-heading">Denge nasıl oluşur?</h3><p id="note-text">Destekten kefelere olan uzaklıklar eşittir. Kütlesi daha fazla olan kefe aşağı iner. İki kefenin toplam kütlesi eşitse terazi dengede kalır.</p></div>
+      </aside>
+    </section>
+
+    <section id="model" hidden>
+      <div class="ik-head">
+        <div><h2>Maketimle deney yapıyorum</h2><p>Sınıfta yaptığımız eşit kollu teraziyi kullan. Her deneyde önce tahminini, sonra gözlemini kaydet.</p></div>
+        <button class="ik-btn ghost small" id="print-model">🖨️ Gözlem formunu yazdır</button>
+      </div>
+      <div class="model-intro ik-card">
+        <div><h3>Deneye hazırlık</h3>
+          <p>İki kefeyi boşalt. Kolların uzunluklarının aynı olduğunu ve boş terazinin yatay durduğunu kontrol et. Eş boyda kapaklar, bir silgi ve hafif bir sünger hazırla.</p>
+          <label class="ready-check"><input type="checkbox" id="model-ready"> Maketim deneye hazır.</label>
+        </div>
+        <div class="model-tip"><strong>Küçük bir ipucu</strong><p>Kapakları standart olmayan bir ölçü birimi olarak kullanacağız. Gerçek gram değerini bulmak için gram cinsinden ölçü kütleleri gerekir.</p></div>
+      </div>
+      <div class="observation-grid" id="observations"></div>
+      <div class="ik-card reflection">
+        <label for="reflection"><h3>Terazi maketim bana ne öğretti?</h3></label>
+        <textarea id="reflection" rows="3" placeholder="Kefelerin ne zaman dengede kaldığını ve ne zaman eğildiğini yaz."></textarea>
+        <p class="small-copy" id="model-completion" aria-live="polite"></p>
+        <button class="ik-btn ghost" id="clear-model">Kayıtları temizle</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/shared/ilkokul.js"></script>
+  <script src="./sound.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

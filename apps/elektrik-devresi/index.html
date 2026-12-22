@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basit Elektrik Devresi | Atölye</title>
+<meta name="description" content="Pil, ampul, anahtar, zil ve motorla devre kur; iletken ve yalıtkan maddeleri test et; elektriği güvenli kullanmayı öğren.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>">
+<link rel="stylesheet" href="/shared/ilkokul.css">
+<style>
+  :root { --ik-accent: #ea580c; --ik-accent-2: #facc15; --ik-bg: #fffbeb; --wire: #dc2626; }
+
+  /* ── Devre tahtası ── */
+  .board { width: 100%; height: auto; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .board-bg { background: #fff; border-radius: 20px; border: 2px solid var(--ik-line); background-image: radial-gradient(#f1e7d4 1.4px, transparent 1.4px); background-size: 22px 22px; }
+  .wire { fill: none; stroke: var(--wire); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+  .flow { fill: none; stroke: #fde047; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1 24; animation: flow .9s linear infinite; filter: drop-shadow(0 0 3px #facc15); }
+  .flow.rev { animation-direction: reverse; }
+  .flow.slow { animation-duration: 1.8s; }
+  .flow.fast { animation-duration: .45s; }
+  .flow.short { stroke: #fb7185; filter: drop-shadow(0 0 4px #ef4444); animation-duration: .25s; }
+  @keyframes flow { to { stroke-dashoffset: -25; } }
+  .slot-hit { fill: transparent; cursor: pointer; }
+  .slot-empty { fill: #fff7ed; stroke: #fb923c; stroke-width: 3; stroke-dasharray: 8 6; }
+  .slot.hover .slot-empty, .slot.ik-hover .slot-empty { fill: #ffedd5; }
+  .slot.ik-hover .slot-hit, .slot.target .slot-hit { stroke: #ea580c; stroke-width: 3; stroke-dasharray: 6 5; }
+  .slot:hover .slot-hit { stroke: #fdba74; stroke-width: 2; }
+  .lead { stroke: var(--wire); stroke-width: 7; stroke-linecap: round; }
+  .spin { animation: spin var(--spd, 1s) linear infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ring { animation: ring .18s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 10%; }
+  @keyframes ring { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+  .hot { animation: hot .5s ease-in-out infinite alternate; }
+  @keyframes hot { to { opacity: .35; } }
+
+  .work { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } }
+  .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .part {
+    border: 2px solid var(--ik-line); background: #fff; border-radius: 16px; padding: 8px 4px 6px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 800; font-size: 13px;
+    box-shadow: 0 3px 0 var(--ik-line); transition: transform .12s, border-color .12s;
+  }
+  .part:hover { transform: translateY(-2px); border-color: var(--ik-accent-2); }
+  .part.on { border-color: var(--ik-accent); background: #fff7ed; box-shadow: 0 3px 0 #fed7aa; }
+  .part svg { width: 54px; height: 40px; }
+  .status { border-radius: 16px; padding: 12px 14px; font-weight: 800; display: flex; gap: 10px; align-items: flex-start; background: #f1f5f9; color: #334155; min-height: 54px; }
+  .status .e { font-size: 24px; line-height: 1; }
+  .status.ok { background: var(--ik-ok-bg); color: #146c41; }
+  .status.warn { background: #fef3c7; color: #92400e; }
+  .status.bad { background: var(--ik-bad-bg); color: #a3262a; }
+  .tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .tasks li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: #fafaf9; border: 2px solid transparent; font-size: 14.5px; }
+  .tasks li .c { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ik-line); display: grid; place-items: center; flex-shrink: 0; font-size: 14px; background: #fff; }
+  .tasks li.done { background: var(--ik-ok-bg); }
+  .tasks li.done .c { background: var(--ik-ok); border-color: var(--ik-ok); color: #fff; }
+  .tasks li.next { border-color: #fed7aa; background: #fff7ed; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--ik-line); background: #fff; border-radius: 999px; padding: 5px 7px 5px 12px; font-weight: 800; font-size: 13px; }
+  .toggle .sw { width: 38px; height: 22px; border-radius: 999px; background: #d4d4d8; position: relative; transition: background .15s; }
+  .toggle .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .toggle[aria-checked="true"] { border-color: var(--ik-accent); }
+  .toggle[aria-checked="true"] .sw { background: var(--ik-accent); }
+  .toggle[aria-checked="true"] .sw::after { transform: translateX(16px); }
+  .hint-line { font-size: 13.5px; color: var(--ik-soft); margin: 10px 0 0; }
+
+  /* ── İletken / yalıtkan ── */
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+  .item { border: 2px solid var(--ik-line); background: #fff; border-radius: 16px; padding: 8px 4px 6px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 800; font-size: 12.5px; line-height: 1.15; box-shadow: 0 3px 0 var(--ik-line); }
+  .item .e { font-size: 30px; line-height: 1.15; }
+  .item.on { border-color: var(--ik-accent); background: #fff7ed; }
+  .item.used { opacity: .5; }
+  .item .res { position: absolute; top: -8px; right: -6px; font-size: 15px; }
+  .predict { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .predict .ik-choice.sel { border-color: var(--ik-accent); background: #fff7ed; }
+  .why { background: #fefce8; border: 2px solid #fde68a; border-radius: 16px; padding: 12px 14px; margin-top: 12px; display: none; }
+  .why.show { display: block; animation: ik-in .35s ease; }
+  table.log { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.log th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ik-soft); padding: 6px; border-bottom: 2px solid var(--ik-line); }
+  table.log td { padding: 6px; border-bottom: 1px solid var(--ik-line); }
+  .stage { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+  .stage .cur { font-size: 46px; width: 66px; height: 66px; display: grid; place-items: center; background: #fff; border: 3px dashed #fed7aa; border-radius: 18px; flex-shrink: 0; }
+  .stage .cur-name { font-family: 'Baloo 2'; font-size: 23px; font-weight: 800; }
+
+  /* ── Güvenlik ── */
+  .qcard { max-width: 620px; margin: 0 auto; text-align: center; }
+  .qcard .big { font-size: 84px; line-height: 1.1; margin: 6px 0 8px; }
+  .qcard .q { font-family: 'Baloo 2'; font-size: 26px; font-weight: 800; line-height: 1.2; margin: 0 0 18px; }
+  .qbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .qbtns .ik-choice { font-size: 19px; min-height: 76px; }
+  .progress { height: 10px; border-radius: 999px; background: #f4ede2; overflow: hidden; margin-bottom: 14px; }
+  .progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--ik-accent-2), var(--ik-accent)); transition: width .3s; }
+</style>
+</head>
+<body>
+<header class="ik-top">
+  <div class="ik-brand">
+    <div class="ik-logo">💡</div>
+    <div><h1>Basit Elektrik Devresi</h1><p>Devre kur, ampulü yak, güvende kal</p></div>
+  </div>
+  <nav class="ik-tabs" role="tablist">
+    <button class="ik-tab" data-tab="kur"><span class="e">🔋</span>Devre Kur</button>
+    <button class="ik-tab" data-tab="iletken"><span class="e">🥄</span>İletken mi?</button>
+    <button class="ik-tab" data-tab="guvenlik"><span class="e">⚠️</span>Güvenli Elektrik</button>
+  </nav>
+  <span class="ik-stars">⭐ <span id="ik-stars">0</span></span>
+</header>
+
+<main class="ik-main">
+  <!-- ═════════ DEVRE KUR ═════════ -->
+  <section class="ik-panel" data-panel="kur">
+    <div class="ik-head">
+      <div><h2>Devre Kur</h2><p>Bir parça seç, sonra devredeki bir kutuya dokun (ya da parçayı kutuya sürükle). Elektrik ancak <b>kesintisiz bir yol</b> bulursa dolaşır.</p></div>
+      <button class="toggle" id="sym-toggle" role="switch" aria-checked="false">📐 Şema sembolleri<span class="sw"></span></button>
+    </div>
+    <div class="work">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="board-bg"><svg class="board" id="board" viewBox="0 0 600 420" role="img" aria-label="Devre tahtası"></svg></div>
+        <div class="status" id="status"><span class="e">🔌</span><span id="status-t"></span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="ik-card">
+          <div class="ik-label" style="margin-bottom:10px">Parçalar</div>
+          <div class="parts" id="parts"></div>
+          <p class="hint-line">Devredeki <b>anahtara</b> dokununca açılıp kapanır. <b>Pile</b> dokununca yönü değişir.</p>
+          <div class="ik-row" style="margin-top:10px"><button class="ik-btn ghost small" id="reset">↺ Devreyi baştan kur</button></div>
+        </div>
+        <div class="ik-card">
+          <div class="ik-label" style="margin-bottom:10px">Görevler · <span id="task-count"></span></div>
+          <ul class="tasks" id="tasks"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════ İLETKEN Mİ? ═════════ -->
+  <section class="ik-panel" data-panel="iletken">
+    <div class="ik-head"><div><h2>İletken mi, Yalıtkan mı?</h2><p>Elektriği geçiren maddelere <b>iletken</b>, geçirmeyenlere <b>yalıtkan</b> denir. Bir nesne seç, tahmin et ve iki kıskacın arasına bağlayarak test et. Ampul yanarsa nesne iletkendir!</p></div></div>
+    <div class="ik-grid two">
+      <div class="ik-card">
+        <div class="stage">
+          <div class="cur" id="t-cur">❔</div>
+          <div><div class="cur-name" id="t-name">Bir nesne seç</div><div class="ik-muted" id="t-hint">Aşağıdaki kutudan bir nesneye dokun.</div></div>
+        </div>
+        <div class="predict" id="t-pred">
+          <button class="ik-choice" data-p="i" disabled>⚡ İletken</button>
+          <button class="ik-choice" data-p="y" disabled>🛑 Yalıtkan</button>
+        </div>
+        <div class="ik-row" style="margin-top:12px"><button class="ik-btn" id="t-test" disabled>🔗 Devreye bağla</button></div>
+        <div class="why" id="t-why"></div>
+        <div class="ik-label" style="margin:16px 0 10px">Test kutusu</div>
+        <div class="shelf" id="t-shelf"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="board-bg"><svg class="board" id="tester" viewBox="0 0 420 300" role="img" aria-label="Test devresi"></svg></div>
+        <div class="ik-card">
+          <div class="ik-row" style="margin-bottom:8px"><span class="ik-chip" id="t-sc1">0 test</span><span class="ik-chip" id="t-sc2">0 doğru tahmin</span></div>
+          <table class="log"><thead><tr><th>Nesne</th><th>Tahminim</th><th>Sonuç</th><th></th></tr></thead><tbody id="t-log"></tbody></table>
+          <p class="ik-muted" id="t-empty" style="margin:10px 0 0">Henüz test yapmadın.</p>
+        </div>
+        <div class="ik-card" style="background:#f0fdf4;border-color:#bbf7d0">
+          <h3 style="font-size:20px;margin-bottom:6px">🔎 Bilim köşesi</h3>
+          <p style="margin:0">Metaller iyi iletkendir. Kabloların içi <b>bakırdır</b> (iletken), dışı <b>plastiktir</b> (yalıtkan): plastik kılıf elektriğin bize ulaşmasını engeller. İnsan vücudu ve su da elektriği iletebilir; bu yüzden prizlerle ve ıslak elle elektrikli eşyalarla oynamayız!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════ GÜVENLİ ELEKTRİK ═════════ -->
+  <section class="ik-panel" data-panel="guvenlik">
+    <div class="ik-head"><div><h2>Güvenli mi, Tehlikeli mi?</h2><p>Elektrik çok faydalıdır ama dikkatli kullanmazsak tehlikelidir. Her durumu oku ve karar ver.</p></div>
+      <button class="ik-btn ghost small" id="q-restart">↺ Yeniden başla</button></div>
+    <div class="ik-card qcard" id="qcard"></div>
+  </section>
+</main>
+
+<script src="/shared/ilkokul.js"></script>
+<script>
+(function () {
+  const { $, $$, el } = IK;
+  const NS = 'http://www.w3.org/2000/svg';
+
+  /* ═════════════════ 1 · DEVRE KUR ═════════════════
+     Devre, altı kutulu tek bir halkadır. Her kutuda bir parça olabilir.
+     o: kutunun halkadaki yönü (+1: parçanın sağı saat yönünü gösterir). */
+  const SLOTS = [
+    { x: 230, y: 80, rot: 0, o: 1 }, { x: 370, y: 80, rot: 0, o: 1 }, { x: 520, y: 210, rot: 90, o: 1 },
+    { x: 370, y: 340, rot: 0, o: -1 }, { x: 230, y: 340, rot: 0, o: -1 }, { x: 80, y: 210, rot: -90, o: 1 },
+  ];
+  const PARTS = [
+    { t: 'pil', name: 'Pil' }, { t: 'ampul', name: 'Ampul' }, { t: 'anahtar', name: 'Anahtar' },
+    { t: 'kablo', name: 'Kablo' }, { t: 'zil', name: 'Zil' }, { t: 'motor', name: 'Motor' }, { t: 'sil', name: 'Kaldır' },
+  ];
+  const LOADS = ['ampul', 'zil', 'motor'];
+  const start = () => [{ t: 'pil', d: 1 }, { t: 'ampul' }, { t: 'kablo' }, null, { t: 'kablo' }, { t: 'kablo' }];
+  let slots = start();
+  let tool = null, symbols = IK.store.get('sym', false), burnt = false;
+  let state = {}, prevRing = false;
+
+  /* Parça çizimleri: yatay, merkez (0,0), uçlar x = ±60. lvl: parçadan geçen akım düzeyi. */
+  function art(p, lvl, rot, sym) {
+    const lead = (a, b) => `<line class="lead" x1="${a}" y1="0" x2="${b}" y2="0"/>`;
+    // Emoji ve yazılar, kutu döndürülse de dik dursun: önce yerine taşı, sonra geri döndür.
+    const up = (s, x = 0, y = 0) => `<g transform="translate(${x} ${y}) rotate(${-rot})">${s}</g>`;
+    if (!p) return '';
+    if (p.t === 'kablo') return lead(-60, 60);
+    if (sym) {
+      if (p.t === 'pil') return `<g transform="scale(${p.d},1)">${lead(-60, -6)}${lead(6, 60)}<line x1="6" y1="-26" x2="6" y2="26" stroke="#111" stroke-width="4"/><line x1="-6" y1="-13" x2="-6" y2="13" stroke="#111" stroke-width="9"/></g>
+        ${up('<text y="6" text-anchor="middle" font-size="18" font-weight="800" fill="#111">+</text>', 18 * p.d, -26)}`;
+      if (p.t === 'ampul') return `${lead(-60, -18)}${lead(18, 60)}${lvl > 0 && !burnt ? `<circle r="${24 + Math.min(lvl, 3) * 6}" fill="#fde047" opacity=".55"/>` : ''}<circle r="18" fill="#fff" stroke="#111" stroke-width="4"/><path d="M-12 -12 L12 12 M12 -12 L-12 12" stroke="#111" stroke-width="4"/>`;
+      if (p.t === 'anahtar') return `${lead(-60, -24)}${lead(24, 60)}<circle cx="-24" r="5" fill="#111"/><circle cx="24" r="5" fill="#111"/><line x1="-24" y1="0" x2="${p.on ? 24 : 14}" y2="${p.on ? 0 : -24}" stroke="#111" stroke-width="4" stroke-linecap="round"/>`;
+      if (p.t === 'zil') return `${lead(-60, -16)}${lead(16, 60)}<path d="M-16 0 A16 16 0 0 1 16 0 Z" fill="#fff" stroke="#111" stroke-width="4"/>${lvl > 0 ? up('<text y="6" text-anchor="middle" font-size="18">♪</text>', 0, -30) : ''}`;
+      if (p.t === 'motor') return `${lead(-60, -18)}${lead(18, 60)}<circle r="18" fill="#fff" stroke="#111" stroke-width="4"/>${up('<text y="7" text-anchor="middle" font-size="20" font-weight="800">M</text>')}`;
+    }
+    if (p.t === 'pil') {
+      const hot = p.hot ? '<rect x="-46" y="-21" width="88" height="42" rx="9" fill="#ef4444" class="hot"/>' : '';
+      return `${lead(-60, -42)}${lead(38, 60)}${hot}<g transform="scale(${p.d},1)"><rect x="-42" y="-18" width="74" height="36" rx="7" fill="#1f2937"/><rect x="8" y="-18" width="24" height="36" rx="5" fill="#f59e0b"/><rect x="32" y="-8" width="7" height="16" rx="2" fill="#9ca3af"/></g>
+        ${up('<text y="6" text-anchor="middle" font-size="18" font-weight="900" fill="#1f2937">+</text>', 20 * p.d)}${up('<text y="7" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">−</text>', -26 * p.d)}`;
+    }
+    if (p.t === 'ampul') {
+      const on = lvl > 0 && !burnt, g = Math.min(lvl, 3);
+      return `${lead(-60, -12)}${lead(12, 60)}
+        ${on ? `<circle cy="-32" r="${26 + g * 9}" fill="#fde047" opacity="${.25 + g * .13}"/>` : ''}
+        <circle cy="-32" r="22" fill="${burnt ? '#475569' : on ? '#fef08a' : '#f8fafc'}" stroke="#94a3b8" stroke-width="3"/>
+        <path d="M-7 -14 L-7 -30 Q0 -42 7 -30 L7 -14" fill="none" stroke="${on ? '#f97316' : '#64748b'}" stroke-width="2.5"/>
+        <rect x="-13" y="-14" width="26" height="16" rx="3" fill="#9ca3af"/><line x1="-13" y1="-9" x2="13" y2="-9" stroke="#6b7280" stroke-width="2"/><line x1="-13" y1="-4" x2="13" y2="-4" stroke="#6b7280" stroke-width="2"/>
+        ${burnt ? up('<text y="8" text-anchor="middle" font-size="22">💥</text>', 0, -32) : ''}`;
+    }
+    if (p.t === 'anahtar') {
+      return `${lead(-60, -30)}${lead(30, 60)}<rect x="-42" y="6" width="84" height="14" rx="4" fill="#a16207"/>
+        <circle cx="-30" r="7" fill="#64748b"/><circle cx="30" r="7" fill="#64748b"/>
+        <g transform="rotate(${p.on ? 0 : -38} -30 0)"><line x1="-30" y1="0" x2="34" y2="0" stroke="#94a3b8" stroke-width="7" stroke-linecap="round"/><circle cx="36" r="7" fill="#ef4444"/></g>`;
+    }
+    if (p.t === 'zil') {
+      return `${lead(-60, -20)}${lead(20, 60)}<rect x="-22" y="-8" width="44" height="16" rx="4" fill="#64748b"/>
+        ${up(`<text y="14" text-anchor="middle" font-size="40" class="${lvl > 0 ? 'ring' : ''}">🔔</text>${lvl > 0 ? '<text x="30" y="-6" font-size="18" fill="#ea580c" font-weight="800">♪</text>' : ''}`, 0, -28)}`;
+    }
+    if (p.t === 'motor') {
+      const spd = lvl > 0 ? (1.2 / Math.min(lvl, 3)).toFixed(2) + 's' : '0s';
+      return `${lead(-60, -22)}${lead(22, 60)}<rect x="-22" y="-14" width="44" height="28" rx="8" fill="#64748b"/><line x1="0" y1="-14" x2="0" y2="-30" stroke="#334155" stroke-width="4"/>
+        <g transform="translate(0 -34)"><g class="${lvl > 0 ? 'spin' : ''}" style="--spd:${spd}">
+          <ellipse rx="26" ry="7" fill="#38bdf8"/><ellipse rx="7" ry="26" fill="#0ea5e9"/><circle r="5" fill="#0f172a"/></g></g>`;
+    }
+    return '';
+  }
+  function partIcon(t) {
+    if (t === 'sil') return '<svg viewBox="-60 -50 120 80"><text y="18" text-anchor="middle" font-size="56">🧹</text></svg>';
+    const p = t === 'pil' ? { t, d: 1 } : t === 'anahtar' ? { t, on: true } : { t };
+    return `<svg viewBox="-64 -62 128 84">${art(p, 0, 0, symbols)}</svg>`;
+  }
+
+  /* Devreyi çöz: halka kapalı mı, piller ne kadar itiyor, kaç alıcı var? */
+  function solve() {
+    const full = slots.every(Boolean);
+    const switchesOn = slots.every((p) => !p || p.t !== 'anahtar' || p.on);
+    const pils = slots.filter((p) => p && p.t === 'pil').length;
+    const emf = slots.reduce((s, p, i) => s + (p && p.t === 'pil' ? p.d * SLOTS[i].o : 0), 0);
+    const loads = slots.filter((p) => p && LOADS.includes(p.t)).length;
+    const closed = full && switchesOn;
+    const flowing = closed && emf !== 0;
+    const short = flowing && loads === 0;
+    const lvl = flowing && loads ? Math.abs(emf) / loads : 0;
+    return { full, switchesOn, pils, emf, loads, closed, flowing, short, lvl };
+  }
+
+  const board = $('#board');
+  function draw() {
+    state = solve();
+    if (state.lvl >= 4 && slots.some((p) => p && p.t === 'ampul')) burnt = true;
+    const lit = state.flowing && !state.short && !burnt;
+    const lvlFor = (p) => lit ? state.lvl : 0;
+    let h = `<path class="wire" d="M80 80 H520 V340 H80 Z"/>`;
+    if (state.flowing && (!burnt || state.short)) {
+      const cls = 'flow' + (state.emf < 0 ? ' rev' : '') + (state.short ? ' short' : state.lvl < 1 ? ' slow' : state.lvl >= 2 ? ' fast' : '');
+      if (!burnt) h += `<path class="${cls}" d="M80 80 H520 V340 H80 Z"/>`;
+    }
+    SLOTS.forEach((s, i) => {
+      const p = slots[i];
+      h += `<g class="slot" data-i="${i}" transform="translate(${s.x} ${s.y}) rotate(${s.rot})">
+        <rect x="-60" y="-46" width="120" height="92" rx="14" fill="#fff" ${p ? '' : 'class="slot-empty"'}/>
+        ${p ? art({ ...p, hot: state.short }, lvlFor(p), s.rot, symbols) : `<g transform="rotate(${-s.rot})"><text y="10" text-anchor="middle" font-size="30" font-weight="800" fill="#fb923c">+</text></g>`}
+        <rect class="slot-hit" x="-60" y="-62" width="120" height="108" rx="14"/></g>`;
+    });
+    board.innerHTML = h;
+    status(lit);
+    const ringing = lit && slots.some((p) => p && p.t === 'zil');
+    if (ringing && !prevRing) ringSound();
+    prevRing = ringing;
+    checkTasks(lit);
+  }
+
+  function status(lit) {
+    const st = $('#status'), t = $('#status-t'), e = st.querySelector('.e');
+    const set = (cls, emo, msg) => { st.className = 'status ' + cls; e.textContent = emo; t.innerHTML = msg; };
+    const s = state;
+    if (burnt) return set('bad', '💥', 'Ampul yandı! Bir ampule çok fazla pil bağladın. Ampulü <b>Kaldır</b> ile çıkarıp yenisini tak.');
+    if (!s.full) return set('warn', '✂️', 'Devrede <b>boşluk</b> var. Elektrik kesintisiz bir yol bulamıyor. Boş kutuyu doldur!');
+    if (!s.switchesOn) return set('', '🔘', 'Anahtar <b>açık</b>: yol kesildi, elektrik dolaşmıyor. Anahtara dokunup kapat.');
+    if (!s.pils) return set('warn', '🔋', 'Devrede <b>pil yok</b>. Elektriği iten bir enerji kaynağı gerekir.');
+    if (s.emf === 0) return set('warn', '🔄', 'Piller <b>ters</b> bağlı: birbirini itiyorlar ve hiç akım olmuyor. Bir pile dokunup yönünü çevir.');
+    if (s.short) return set('bad', '🔥', '<b>Kısa devre!</b> Pil yalnızca kabloyla bağlandı, arada ampul gibi bir alıcı yok. Pil ve kablolar çok ısınır. Bunu gerçek hayatta asla deneme!');
+    const names = [...new Set(slots.filter((p) => p && LOADS.includes(p.t)).map((p) => p.t))];
+    const what = names.map((n) => ({ ampul: 'ampul yanıyor 💡', zil: 'zil çalıyor 🔔', motor: 'motor dönüyor 🌀' })[n]).join(', ');
+    const power = s.lvl >= 2 ? ' Çok güçlü!' : s.lvl < 1 ? ' Ama zayıf: bir pil, birden fazla alıcıya güç vermeye çalışıyor.' : '';
+    return set('ok', '⚡', `Devre <b>tamam</b>! Elektrik dolaşıyor: ${what}.${power}`);
+  }
+
+  function ringSound() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < 8; i++) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.09;
+        o.type = 'square'; o.frequency.value = i % 2 ? 880 : 1046;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.09);
+      }
+      setTimeout(() => ctx.close(), 1200);
+    } catch (e) { /* ses yoksa sessiz */ }
+  }
+
+  /* ── Parça kutusu ── */
+  function renderParts() {
+    const box = $('#parts'); box.innerHTML = '';
+    PARTS.forEach((p) => {
+      const b = el('button', { class: 'part' + (tool === p.t ? ' on' : ''), 'data-t': p.t }, partIcon(p.t) + p.name);
+      b.addEventListener('click', () => { tool = tool === p.t ? null : p.t; renderParts(); });
+      IK.drag(b, { zones: '.slot', onDrop: (_, z) => { if (z) place(+z.dataset.i, p.t); } });
+      box.appendChild(b);
+    });
+  }
+  function place(i, t) {
+    if (t === 'sil') { if (slots[i] && slots[i].t === 'ampul') burnt = false; slots[i] = null; }
+    else {
+      if (slots[i] && slots[i].t === 'ampul') burnt = false;
+      slots[i] = t === 'pil' ? { t, d: 1 } : t === 'anahtar' ? { t, on: false } : { t };
+    }
+    IK.beep('tick');
+    draw();
+  }
+  board.addEventListener('click', (e) => {
+    const g = e.target.closest('.slot'); if (!g) return;
+    const i = +g.dataset.i, p = slots[i];
+    if (tool) { place(i, tool); if (tool !== 'sil') { tool = null; renderParts(); } return; }
+    if (!p) { IK.toast('Önce yukarıdan bir parça seç 👆'); return; }
+    if (p.t === 'anahtar') { p.on = !p.on; flags.toggled = true; IK.beep('tick'); draw(); return; }
+    if (p.t === 'pil') { p.d = -p.d; IK.beep('tick'); draw(); return; }
+    IK.toast('Bu parçayı çıkarmak için 🧹 Kaldır\'ı seç');
+  });
+  $('#reset').addEventListener('click', () => { slots = start(); burnt = false; tool = null; renderParts(); draw(); });
+  const symBtn = $('#sym-toggle');
+  const paintSym = () => symBtn.setAttribute('aria-checked', String(symbols));
+  symBtn.addEventListener('click', () => { symbols = !symbols; IK.store.set('sym', symbols); paintSym(); renderParts(); draw(); });
+  paintSym();
+
+  /* ── Görevler ── */
+  const flags = { toggled: false };
+  const count = (t, s = slots) => s.filter((p) => p && p.t === t).length;
+  const TASKS = [
+    { id: 'yak', text: 'Boşluğu doldur ve ampulü yak', test: (lit) => lit && count('ampul') > 0 },
+    { id: 'anahtar', text: 'Devreye anahtar koy; ampulü anahtarla aç-kapa', test: (lit) => lit && count('anahtar') > 0 && flags.toggled },
+    { id: 'parlak', text: 'Ampulü daha parlak yak (ipucu: 2 pil)', test: (lit) => lit && state.lvl >= 2 && count('ampul') > 0 },
+    { id: 'iki', text: 'İki ampulü birden yak', test: (lit) => lit && count('ampul') >= 2 },
+    { id: 'zil', text: 'Zili çaldır', test: (lit) => lit && count('zil') > 0 },
+    { id: 'motor', text: 'Motoru döndür', test: (lit) => lit && count('motor') > 0 },
+    { id: 'ters', text: 'İki pili ters bağla: ne oluyor?', test: () => state.closed && state.pils >= 2 && state.emf === 0 },
+    { id: 'kisa', text: 'Kısa devrenin neden tehlikeli olduğunu keşfet', test: () => state.short },
+  ];
+  const doneTasks = IK.store.get('tasks', []);
+  function checkTasks(lit) {
+    let gained = false;
+    TASKS.forEach((t) => {
+      if (!doneTasks.includes(t.id) && t.test(lit)) { doneTasks.push(t.id); gained = true; IK.right('Görev tamam: ' + t.text, 1); }
+    });
+    if (gained) {
+      IK.store.set('tasks', doneTasks);
+      if (doneTasks.length === TASKS.length) setTimeout(() => IK.win('Bütün görevleri bitirdin! Usta bir elektrikçisin ⚡'), 1200);
+    }
+    renderTasks();
+  }
+  function renderTasks() {
+    const ul = $('#tasks'); ul.innerHTML = '';
+    let nextShown = false;
+    TASKS.forEach((t) => {
+      const d = doneTasks.includes(t.id);
+      const li = el('li', { class: d ? 'done' : (!nextShown ? 'next' : '') }, `<span class="c">${d ? '✓' : ''}</span>${t.text}`);
+      if (!d) nextShown = true;
+      ul.appendChild(li);
+    });
+    $('#task-count').textContent = doneTasks.length + ' / ' + TASKS.length;
+  }
+
+  /* ═════════════════ 2 · İLETKEN Mİ? ═════════════════ */
+  const ITEMS = [
+    { id: 'kasik', name: 'Metal kaşık', e: '🥄', c: true, why: 'Kaşık metalden yapılmıştır. Metaller elektriği çok iyi iletir.' },
+    { id: 'silgi', name: 'Lastik eldiven', e: '🧤', c: false, why: 'Lastik elektriği geçirmez. Elektrik ustaları bu yüzden lastik eldiven giyer.' },
+    { id: 'atac', name: 'Ataş', e: '📎', c: true, why: 'Ataş çelik telden yapılır. Metal olduğu için iletkendir.' },
+    { id: 'cetvel', name: 'Plastik cetvel', e: '📏', c: false, why: 'Plastik yalıtkandır. Kabloların dışı da bu yüzden plastikle kaplanır.' },
+    { id: 'para', name: 'Madeni para', e: '🪙', c: true, why: 'Paralar metal karışımlarından yapılır ve elektriği iletir.' },
+    { id: 'tahta', name: 'Kuru tahta', e: '🪵', c: false, why: 'Kuru tahta elektriği iletmez. Ama ıslak tahta tehlikeli olabilir!' },
+    { id: 'anahtar', name: 'Anahtar', e: '🔑', c: true, why: 'Anahtar metaldir, elektriği geçirir.' },
+    { id: 'kagit', name: 'Kâğıt', e: '📄', c: false, why: 'Kâğıt yalıtkandır; elektriği geçirmez.' },
+    { id: 'grafit', name: 'Kalem ucu (grafit)', e: '✏️', c: true, why: 'Şaşırtıcı! Kurşun kalemin ucu metal değildir; grafit denen bir maddedir. Ama grafit elektriği iletir. (Kalemin tahta kısmı ise iletmez.)' },
+    { id: 'balon', name: 'Balon', e: '🎈', c: false, why: 'Balon lastikten yapılır. Lastik yalıtkandır.' },
+    { id: 'kutu', name: 'Konserve kutusu', e: '🥫', c: true, why: 'Konserve kutusu metaldir, elektriği iletir. (Üzerindeki kâğıt etiket iletmez!)' },
+    { id: 'bardak', name: 'Cam bardak', e: '🥛', c: false, why: 'Cam iyi bir yalıtkandır. Elektrik direklerindeki tutucular eskiden camdan yapılırdı.' },
+    { id: 'vida', name: 'Vida', e: '🔩', c: true, why: 'Vida metaldir, elektriği iletir.' },
+    { id: 'ip', name: 'Yün ip', e: '🧶', c: false, why: 'Kuru yün yalıtkandır.' },
+    { id: 'sunger', name: 'Kuru sünger', e: '🧽', c: false, why: 'Kuru sünger elektriği iletmez.' },
+    { id: 'tel', name: 'Bakır tel', e: '〰️', c: true, why: 'Bakır, kabloların içinde kullanılan çok iyi bir iletkendir.' },
+  ];
+  const tRes = IK.store.get('tres', {});
+  let tCur = null, tPred = null, tBusy = false;
+  const tester = $('#tester');
+
+  function drawTester(obj, lit) {
+    tester.innerHTML = `
+      <path class="wire" d="M60 230 V60 H180 M240 60 H360 V230 H250 M170 230 H60"/>
+      ${lit ? '<path class="flow" d="M60 230 V60 H360 V230 H250 M170 230 H60"/>' : ''}
+      <g transform="translate(60 150) rotate(-90)"><rect x="-60" y="-26" width="120" height="52" fill="#fff"/>${art({ t: 'pil', d: 1 }, 0, -90, false)}</g>
+      <g transform="translate(210 60)"><rect x="-30" y="-70" width="60" height="78" fill="#fff"/><line class="lead" x1="-30" y1="0" x2="30" y2="0"/>${art({ t: 'ampul' }, lit ? 1.6 : 0, 0, false).replace(/<line class="lead"[^>]*>/g, '')}</g>
+      <g fill="#475569"><path d="M150 222 l22 -8 v16 z"/><path d="M270 222 l-22 -8 v16 z"/></g>
+      <circle cx="170" cy="230" r="6" fill="#111"/><circle cx="250" cy="230" r="6" fill="#111"/>
+      ${obj ? `<text x="210" y="246" text-anchor="middle" font-size="44">${obj}</text>` : '<rect x="180" y="205" width="60" height="50" rx="10" fill="#fff7ed" stroke="#fb923c" stroke-width="3" stroke-dasharray="7 5"/><text x="210" y="238" text-anchor="middle" font-size="22" fill="#fb923c" font-weight="800">?</text>'}
+      <text x="210" y="285" text-anchor="middle" font-size="14" font-weight="800" fill="#6b6f85">test kıskaçları</text>`;
+  }
+  function renderShelf() {
+    const sh = $('#t-shelf'); sh.innerHTML = '';
+    ITEMS.forEach((it) => {
+      const r = tRes[it.id];
+      const b = el('button', { class: 'item' + (tCur === it ? ' on' : '') + (r ? ' used' : '') },
+        `<span class="e">${it.e}</span>${it.name}${r ? `<span class="res">${(r === 'i') === it.c ? '✅' : '❌'}</span>` : ''}`);
+      b.addEventListener('click', () => {
+        if (tBusy) return;
+        tCur = it; tPred = null;
+        $('#t-cur').textContent = it.e; $('#t-name').textContent = it.name; $('#t-hint').textContent = 'Sence elektriği geçirir mi?';
+        $$('#t-pred .ik-choice').forEach((x) => { x.disabled = false; x.className = 'ik-choice'; });
+        $('#t-test').disabled = true; $('#t-why').classList.remove('show');
+        drawTester(null, false); renderShelf();
+        IK.say(it.name + '. İletken mi, yalıtkan mı?');
+      });
+      sh.appendChild(b);
+    });
+  }
+  $$('#t-pred .ik-choice').forEach((b) => b.addEventListener('click', () => {
+    if (!tCur || tBusy) return;
+    tPred = b.dataset.p;
+    $$('#t-pred .ik-choice').forEach((x) => x.classList.toggle('sel', x === b));
+    $('#t-test').disabled = false; $('#t-hint').textContent = 'Şimdi devreye bağla!';
+  }));
+  $('#t-test').addEventListener('click', () => {
+    if (!tCur || !tPred || tBusy) return;
+    tBusy = true;
+    const it = tCur, p = tPred;
+    $('#t-test').disabled = true; $$('#t-pred .ik-choice').forEach((x) => (x.disabled = true));
+    drawTester(it.e, false);
+    setTimeout(() => {
+      drawTester(it.e, it.c);
+      const ok = (p === 'i') === it.c;
+      tRes[it.id] = p; IK.store.set('tres', tRes);
+      const w = $('#t-why');
+      w.innerHTML = `<b>${it.c ? '💡 Ampul yandı: iletken!' : '⚫ Ampul yanmadı: yalıtkan.'}</b> ${ok ? 'Tahminin doğru. ' : 'Tahminin tutmadı; artık biliyorsun! '}${it.why}`;
+      w.classList.add('show');
+      $$('#t-pred .ik-choice').forEach((x) => x.classList.add((x.dataset.p === 'i') === it.c ? 'ok' : (x.dataset.p === p ? 'bad' : 'x')));
+      if (ok) IK.right(null); else IK.wrong();
+      $('#t-hint').textContent = 'Başka bir nesne seç.';
+      renderShelf(); renderLog(); tBusy = false;
+      if (Object.keys(tRes).length === ITEMS.length) setTimeout(() => IK.win('Bütün nesneleri test ettin! 🔬'), 900);
+    }, 700);
+  });
+  function renderLog() {
+    const tb = $('#t-log'); tb.innerHTML = '';
+    const ids = Object.keys(tRes); let ok = 0;
+    ids.slice().reverse().forEach((id) => {
+      const it = ITEMS.find((x) => x.id === id); if (!it) return;
+      const good = (tRes[id] === 'i') === it.c; if (good) ok++;
+      tb.appendChild(el('tr', null, `<td>${it.e} ${it.name}</td><td>${tRes[id] === 'i' ? 'İletken' : 'Yalıtkan'}</td><td>${it.c ? '💡 İletken' : '⚫ Yalıtkan'}</td><td style="font-weight:800;color:${good ? 'var(--ik-ok)' : 'var(--ik-bad)'}">${good ? '✓' : '✗'}</td>`));
+    });
+    $('#t-empty').style.display = ids.length ? 'none' : '';
+    $('#t-sc1').textContent = ids.length + ' / ' + ITEMS.length + ' test';
+    $('#t-sc2').textContent = ok + ' doğru tahmin';
+  }
+
+  /* ═════════════════ 3 · GÜVENLİ ELEKTRİK ═════════════════ */
+  const QS = [
+    { e: '🔌🍴', q: 'Prizin deliğine çatal ya da tel sokmak', safe: false, why: 'Priz çok güçlü elektrik taşır. Deliklerine asla bir şey sokmayız; elektrik çarpması çok tehlikelidir.' },
+    { e: '💧✋🔌', q: 'Islak elle fişi prize takmak', safe: false, why: 'Su elektriği iletir. Islak elle elektrikli eşyalara dokunmak elektrik çarpmasına yol açabilir. Önce ellerini kurula!' },
+    { e: '🔋🧸', q: 'Pilli oyuncakla oynamak', safe: true, why: 'Oyuncaklardaki küçük piller güvenlidir. Yeter ki pilleri ağzına alma ve kırma.' },
+    { e: '🪁⚡', q: 'Elektrik tellerinin yakınında uçurtma uçurmak', safe: false, why: 'Uçurtma ipi tellere takılırsa elektrik ipten sana ulaşabilir. Uçurtmayı açık ve telsiz alanlarda uçur.' },
+    { e: '🔌👋', q: 'Fişi prizden kablosundan çekerek çıkarmak', safe: false, why: 'Kablodan çekmek kabloyu zedeler ve içindeki teller açığa çıkabilir. Fişi her zaman fişin kendisinden tutarak çıkar.' },
+    { e: '💡👋', q: 'Odadan çıkarken ışığı kapatmak', safe: true, why: 'Hem güvenli hem tasarruflu! Gereksiz yanan ışıklar elektriği boşa harcar.' },
+    { e: '🛁💨', q: 'Küvetteyken saç kurutma makinesi kullanmak', safe: false, why: 'Elektrikli bir alet suya düşerse su elektriği vücuduna iletir. Banyoda elektrikli aletleri sudan uzak tut.' },
+    { e: '🔌🔌🔌', q: 'Bir çoklu prize çok sayıda cihaz takmak', safe: false, why: 'Bir prize çok fazla cihaz takmak kabloları aşırı ısıtır ve yangına yol açabilir.' },
+    { e: '🙋‍♀️🧑‍🔧', q: 'Hasarlı, soyulmuş bir kablo görünce büyüğüne haber vermek', safe: true, why: 'Çok doğru! Hasarlı kablolara dokunmayız ve hemen bir büyüğümüze haber veririz.' },
+    { e: '🌩️🌳', q: 'Şimşek çakarken büyük bir ağacın altına sığınmak', safe: false, why: 'Yıldırım yüksek yerlere, ağaçlara düşmeyi sever. Fırtınada bir binanın içine girmek en güvenlisidir.' },
+    { e: '🔒🔌', q: 'Küçük kardeş için prizlere koruyucu kapak takmak', safe: true, why: 'Priz kapakları küçük çocukların prize bir şey sokmasını engeller. Harika bir önlem!' },
+    { e: '🔋🗑️', q: 'Biten pilleri atık pil kutusuna atmak', safe: true, why: 'Piller doğaya zarar veren maddeler içerir. Atık pil kutusuna atınca geri dönüştürülürler.' },
+  ];
+  let qOrder = [], qi = 0, qScore = 0, qAnswered = false;
+  function qStart() { qOrder = IK.shuffle(QS); qi = 0; qScore = 0; qShow(); }
+  function qShow() {
+    const c = $('#qcard'); qAnswered = false;
+    if (qi >= qOrder.length) {
+      c.innerHTML = `<div class="big">${qScore >= qOrder.length - 1 ? '🏆' : qScore >= qOrder.length / 2 ? '🌟' : '💪'}</div>
+        <p class="q">${qOrder.length} durumdan ${qScore} tanesini doğru bildin!</p>
+        <p class="ik-muted">${qScore === qOrder.length ? 'Kusursuz! Sen tam bir elektrik güvenliği uzmanısın.' : 'Yanlış yaptıklarını bir daha okumak için yeniden başlayabilirsin.'}</p>
+        <button class="ik-btn" id="q-again">↺ Yeniden oyna</button>`;
+      $('#q-again').addEventListener('click', qStart);
+      if (qScore === qOrder.length) IK.win('Elektrik güvenliği uzmanı! 🏆');
+      return;
+    }
+    const s = qOrder[qi];
+    c.innerHTML = `<div class="progress"><i style="width:${qi / qOrder.length * 100}%"></i></div>
+      <div class="ik-label">${qi + 1} / ${qOrder.length}</div>
+      <div class="big">${s.e}</div>
+      <p class="q">${s.q}</p>
+      <div class="qbtns"><button class="ik-choice" data-a="1">✅ Güvenli</button><button class="ik-choice" data-a="0">⛔ Tehlikeli</button></div>
+      <div class="why" id="q-why"></div>
+      <div class="ik-row" style="justify-content:center;margin-top:14px"><button class="ik-btn" id="q-next" style="display:none">Sonraki ➜</button></div>`;
+    $$('.qbtns .ik-choice', c).forEach((b) => b.addEventListener('click', () => {
+      if (qAnswered) return; qAnswered = true;
+      const ok = (b.dataset.a === '1') === s.safe;
+      $$('.qbtns .ik-choice', c).forEach((x) => x.classList.add((x.dataset.a === '1') === s.safe ? 'ok' : (x === b ? 'bad' : 'x')));
+      const w = $('#q-why'); w.innerHTML = `<b>${s.safe ? '✅ Güvenli.' : '⛔ Tehlikeli!'}</b> ${s.why}`; w.classList.add('show');
+      if (ok) { qScore++; IK.right(null); } else IK.wrong();
+      $('#q-next').style.display = '';
+    }));
+    $('#q-next').addEventListener('click', () => { qi++; qShow(); IK.say(qOrder[qi] ? qOrder[qi].q : ''); });
+  }
+  $('#q-restart').addEventListener('click', qStart);
+
+  /* ── Başlat ── */
+  renderParts(); draw();
+  drawTester(null, false); renderShelf(); renderLog();
+  qStart();
+  IK.tabs();
+})();
+</script>
+</body>
+</html>

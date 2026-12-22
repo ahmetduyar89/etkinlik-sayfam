@@ -1,17 +1,10 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import type { ToastMessage, ToastVariant } from '../../types';
 
-interface ToastContextValue {
-    show: (message: string, variant?: ToastVariant) => void;
-    success: (message: string) => void;
-    error: (message: string) => void;
-    info: (message: string) => void;
-}
-
-const ToastContext = createContext<ToastContextValue | null>(null);
+import { ToastContext, type ToastContextValue } from './useToast';
 
 const VARIANT_STYLES: Record<ToastVariant, string> = {
     success: 'bg-emerald-600 border-emerald-500',
@@ -57,7 +50,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
                 aria-live="polite"
                 aria-atomic="true"
-                className="fixed top-4 right-4 z-[20000] flex flex-col gap-2 pointer-events-none"
+                className="fixed top-[max(1rem,env(safe-area-inset-top))] left-3 right-3 sm:left-auto sm:right-4 z-[20000] flex flex-col gap-2 pointer-events-none"
             >
                 <AnimatePresence>
                     {toasts.map((t) => {
@@ -70,7 +63,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                                 exit={{ opacity: 0, x: 20 }}
                                 role="status"
                                 className={cn(
-                                    'pointer-events-auto flex items-start gap-3 min-w-[260px] max-w-sm rounded-xl border px-4 py-3 text-white shadow-xl',
+                                    'pointer-events-auto flex items-start gap-3 min-w-0 w-full sm:w-auto sm:min-w-[260px] sm:max-w-sm rounded-xl border px-4 py-3 text-white shadow-xl',
                                     VARIANT_STYLES[t.variant]
                                 )}
                             >
@@ -93,10 +86,4 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             </div>
         </ToastContext.Provider>
     );
-}
-
-export function useToast(): ToastContextValue {
-    const ctx = useContext(ToastContext);
-    if (!ctx) throw new Error('useToast must be used within a ToastProvider');
-    return ctx;
 }
