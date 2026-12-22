@@ -16,7 +16,7 @@
 //       Defterlerim → 'notebooks'). Kabuk gerisini halleder.
 // ─────────────────────────────────────────────────────────────────────
 import type { LucideIcon } from 'lucide-react';
-import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Lightbulb, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, School, Send, Shapes, Sprout, Swords, TrafficCone, TrainFront } from 'lucide-react';
+import { BookOpen, Bot, Clock, Coins, Compass, Crown, Dna, FlaskConical, FlipHorizontal2, FolderOpen, Globe, HeartHandshake, Languages, LayoutGrid, Lightbulb, Music, NotebookPen, Orbit, Palette, Pizza, Puzzle, Sailboat, Scale, School, Send, Shapes, Sprout, Swords, TrafficCone, TrainFront } from 'lucide-react';
 import type { MainView } from '../types';
 
 export type ModuleKind = 'internal' | 'static' | 'folder';
@@ -477,6 +477,23 @@ export const PORTAL_MODULES: PortalModule[] = [
         },
         kind: 'static',
         href: '/simetri-tamamla/',
+        status: 'ready',
+        level: 'ilkokul',
+    },
+    {
+        id: 'terazi',
+        title: 'Terazi Ustası',
+        description:
+            'Pazar, oyuncakçı ve kargo merkezinde teraziyi dengele, gizemli kütleleri bul, 12 oyun görevinde yıldız topla. Maketinle de deney yap.',
+        meta: '4. sınıf · 12 görev · 3 bölüm',
+        icon: Scale,
+        accent: {
+            icon: 'from-blue-500 to-violet-500',
+            strip: 'from-sky-300 via-violet-300 to-amber-300',
+            glow: 'rgba(99, 102, 241, 0.28)',
+        },
+        kind: 'static',
+        href: '/terazi/',
         status: 'ready',
         level: 'ilkokul',
     },
